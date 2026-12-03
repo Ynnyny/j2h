@@ -15,8 +15,10 @@ SDK: see [the target landscape](research/2026-12-03-target-landscape.md).
 
 ## What the target documents say
 
-These are the facts the conversion stages are designed around. They come from the
-Horizon documentation read on 2026-12-02 and are not re-verified here.
+These are the facts the conversion stages are designed around. The first table comes
+from the Horizon documentation read on 2026-12-02 and was written for the API as it was
+before the mod API merged; it is not re-verified. The second table was read on 2026-12-03
+from a public mod built against the official API.
 
 | Fact | Value |
 | --- | --- |
@@ -29,6 +31,24 @@ Horizon documentation read on 2026-12-02 and are not re-verified here.
 | Java code and Mixins | Do not run. Only data and assets carry over. |
 | Mod id | `[a-z0-9_]{1,64}` |
 | Package limits | 65,536 files, 16 MiB each, 512 MiB in all |
+
+## Verified against the official API
+
+Read from `mod-horizon` in `Solenopsisbot/decaf`, pinned to the Nightly of 2026-11-20.
+Details and the list of hook names are in
+[the official mod API note](research/2026-12-03-official-mod-api.md).
+
+| Fact | Value |
+| --- | --- |
+| Crate | `horizon-mod-api`, library name `mod_api` |
+| SDK | fetched into `.horizon/sdk/` by `cargo horizon-mod`; a release `sdk-<commit>` per Nightly; any other source is refused |
+| Manifest | `horizon-mod.toml`: `id`, `name`, `version`, `description`, `authors`, `api = "0.2"`, `side`, `capabilities`, and `[native]` with `game`, `horizon` (commit) and `mixins` (revision) |
+| Hooks | one `impl Hooks` with methods such as `blocks`, `items`, `register_commands`, `server_tick`, `player_logged_in` |
+| Events | passed as `&mut` |
+| Tests | the crate has a `testing` feature with a fake server host |
+
+The hook catalog from Phase 1 described a fork's native hooks and does not apply to this
+API.
 
 ## Java construct to route
 
@@ -85,9 +105,10 @@ to accept 1.21 and later only; that is unverified.
 ## Related work to not duplicate
 
 - **The target's porter** already reads mod jars, detects the loader, carries assets and
-  data over and upgrades 1.21 data to 26.3. j2h should consume or replace that step, not
-  repeat it. What j2h adds is the part a porter does not do: what the *code* does, as
-  features with inputs, state changes and required capabilities.
+  data over and upgrades 1.21 data to 26.3. By decision, j2h hands this step to the
+  porter and checks its result against the IR. What j2h adds is the part a porter does
+  not do: what the *code* does, as features with inputs, state changes and required
+  capabilities.
 - **A JVM-free interpreter** for Java mod jars exists as a separate project. It runs the
   original bytecode instead of converting it. j2h's premise is different: produce a native
   mod with no Java at all.

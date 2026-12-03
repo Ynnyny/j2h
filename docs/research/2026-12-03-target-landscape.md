@@ -16,6 +16,9 @@ being built.
 - **Decaf** is a separate project that runs Java mod jars inside Sunrise without a JVM, by
   interpreting bytecode. It is an alternative approach to the same problem.
 
+**Decision, 2026-12-03: j2h targets the official Horizon mod API.** What is known about
+that API is in [the official mod API note](2026-12-03-official-mod-api.md).
+
 ## Official Horizon
 
 | Finding | Source |

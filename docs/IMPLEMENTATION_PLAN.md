@@ -4,32 +4,37 @@
 
 | Phase | Goal | Status |
 | --- | --- | --- |
-| 0 | Research the target and decide what j2h converts for | **open** |
+| 0 | Research the target and decide what j2h converts for | target decided; SDK and hook catalog open |
 | 1 | Safe intake, loader metadata, bytecode analysis | done |
 | 2 | The IR, the JSON report, the command line with resume and cache | done |
-| 3 | Content conversion | not started |
+| 3 | Content: hand off to the porter and check the result | not started |
 | 4 | Behaviour conversion | not started |
 | 5 | Differential evidence and packaging | not started |
 
 Phases 1 and 2 are in the repository with 82 tests: 36 unit tests in `j2h-core`, 22
 fixture tests over seven real mod jars, 13 hostile-archive tests and 11 pipeline tests.
 
-## Phase 0 — Research and target decision (open)
+## Phase 0 — Research and target decision
 
-The target moved while j2h was being built. The findings are in
-[the target landscape](research/2026-12-03-target-landscape.md). What is open:
+**Decided on 2026-12-03:**
 
-- **Which target.** The official Horizon mod API has merged. A community fork, Sunrise,
-  has its own mod API, tool and package format, and Horizon has said it will use
-  Sunrise's names where both ship the same capability. j2h's IR is target-neutral; the
-  conversion stages are not.
-- **An SDK.** The official project had published no SDK nightly since the mod API merged,
-  as of the middle of November 2026. Nothing has been built against a real SDK.
-- **The hook catalog.** The 786-hook catalog read during Phase 1 came from a fork that
-  has since stopped. It has to be re-derived from the SDK of whichever target is chosen.
+- **Target**: the official Horizon mod API. See
+  [the official mod API note](research/2026-12-03-official-mod-api.md) for what is known
+  about it.
+- **Assets and data**: the target's own porter carries them over. j2h does not copy
+  assets or upgrade data files.
 
-Done when: the target is named, an SDK is pinned, and the hook names the IR hints at
-have been checked against it.
+**Still open:**
+
+- **An SDK.** A post-merge SDK exists (the Nightly of 2026-11-20 is pinned by a public
+  mod), but the official repository asks for credentials from this sandbox, so no SDK
+  has been fetched and nothing has been built against one.
+- **The hook catalog.** The 786-hook catalog from Phase 1 described a fork's native
+  hooks and is obsolete. The official API is `mod_api::Hooks`; about two dozen of its
+  hooks are known by name from a public mod. The full list has to come from an SDK.
+
+Done when: an SDK is pinned, and every Java event and game method j2h recognizes is
+mapped to an official hook or listed as having none.
 
 ## Phase 1 — Intake and analysis (done)
 
@@ -49,17 +54,19 @@ have been checked against it.
 - Resume per stage and a cache by input fingerprint, with every document checked against
   its recorded hash before it is reused.
 
-## Phase 3 — Content conversion (not started)
+## Phase 3 — Content: hand off to the porter (not started)
 
-Turn `content` features into a package the target accepts.
+The porter carries assets and data over and upgrades them. j2h's part is to say what
+should be there and to check that it is:
 
-- Carry assets and data over, with the data upgrades the target expects.
-- Write block and item definitions for registered content, with the properties the Java
-  constructor set.
-- Keep the references between data files intact, so a renamed id is renamed everywhere.
+- Give the porter the list of content features, with their ids and namespaces.
+- Check the result against the IR: every content feature is present, every id kept, every
+  reference between data files intact.
+- For content that only exists in code (a block registered with properties but no
+  blockstate file), record what the porter cannot produce.
 
-Done when: the content-only fixture converts to a package that passes the target's
-`check` and loads with all 29 features present, and no Java is involved.
+Done when: the content-only fixture goes through the porter and all 29 features are
+found in the result, with the differences reported per feature.
 
 ## Phase 4 — Behaviour conversion (not started)
 
@@ -85,16 +92,17 @@ written reason why it could not be tested.
 
 ## Next steps, in order
 
-1. Settle Phase 0. Everything after it depends on the answer.
-2. Build a corpus of real mods, one per loader and per size class, and measure what the
+1. Get read access to the official repository, or an SDK, and pin it.
+2. Map the Java events and game methods j2h recognizes to official hooks.
+3. Build a corpus of real mods, one per loader and per size class, and measure what the
    analyzer reads and what it misses. The fixtures are small and hand-written.
-3. Phase 3, then Phase 4, then Phase 5, each against the corpus.
+4. Phase 3, then Phase 4, then Phase 5, each against the corpus.
 
 ## Risks
 
 | Risk | What it means | What to do about it |
 | --- | --- | --- |
-| The target moves | Two mod APIs, with names converging but no aliases | Keep the IR target-neutral; decide before Phase 3. |
+| The target moves | Sunrise is a fork with its own API; Horizon adopts Sunrise's names where both ship a capability | The target is decided: official Horizon. Keep the IR target-neutral so a second target stays possible. |
 | The research fork is dead | The hook catalog from Phase 1 may be wrong | Re-derive it from the SDK. |
 | Prior art | The target's porter already carries assets and data over; a separate project interprets Java jars | Do not duplicate the porter. Reuse it, or replace it deliberately. |
 | Licences | Sunrise's code is under PolyForm Shield with additional terms; the dead fork is MIT; upstream Horizon is LGPL-3.0 | Copy no code from any of them without review. j2h is MIT OR Apache-2.0. |
@@ -102,8 +110,8 @@ written reason why it could not be tested.
 | Obfuscated mods | Intermediary and SRG names hide what a class is | Document it; consider a remapping step. |
 | Scope | "Universal" is a large claim | Report coverage per mod instead of claiming it. |
 
-## Questions for the owner
+## Questions for the owner — answered 2026-12-03
 
-1. Which target does j2h convert for: official Horizon, Sunrise, or both behind one IR?
-2. Is a native mod with no Java the only acceptable output?
-3. Should j2h call the target's porter for asset and data carry-over, or do its own?
+1. **Which target?** The official Horizon mod API.
+2. **Who carries assets and data?** The target's porter.
+3. **How is the code pushed?** With a token the owner provides in the environment.

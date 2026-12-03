@@ -1,0 +1,112 @@
+# The official Horizon mod API, 2026-12-03
+
+What could be read about the official API from this sandbox, and what could not. This
+replaces the hook catalog read during Phase 1, which came from a fork that has stopped.
+
+## Decisions taken on 2026-12-03
+
+- **Target**: the official Horizon mod API (`horizon-rust/horizon`).
+- **Assets and data**: the target's own porter carries them over. j2h does not copy
+  assets or upgrade data files.
+- **Push**: with a token the owner provides in the environment.
+
+## What was read
+
+| Source | State |
+| --- | --- |
+| `Solenopsisbot/decaf`, `mod-horizon/`, HEAD `a045115` | Public, MIT. A native mod built against the official API and pinned to the Nightly of 2026-11-20. The only public code seen that uses the official API. |
+| `horizon-rust/horizon` | Not readable from the sandbox: the API answers "Not Found" and git asks for credentials. |
+| `horizon-rust/horizon-mods` | Not readable: git asks for credentials. |
+| `arismoko/horizon` | The fork read in Phase 1. Its author says development has stopped. |
+| `Solenopsisbot/horizon` | Public, but its HEAD is from 2026-11-01, before the mod API merged. It has the older native-hooks API (`native-hooks.json`, `docs/native-hooks-neoforge.md`), not `mod_api`. |
+
+## Manifest (verified)
+
+From `mod-horizon/horizon-mod.toml`, a manifest the official parser accepts:
+
+```toml
+id = "horizon_java"
+name = "Horizon Java"
+version = "0.1.0"
+description = "..."
+authors = []
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "0a875da91dbb0fdcb7ba8c42c11341aa229af51a"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+```
+
+An empty `capabilities` list is rejected; a behavioural mod has no spelling of its own
+yet and has to declare `["registries"]`.
+
+## Crate and SDK (verified)
+
+- The crate is `horizon-mod-api`; its library name is `mod_api`.
+- It is used as `horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }`.
+  The SDK is fetched into `.horizon/sdk/` by `cargo horizon-mod` (`check`, `build`,
+  `run`). Any other form, git or version, is refused with `E_SDK_SOURCE`.
+- An SDK is published as a release `sdk-<commit>`, one per Nightly. A mod can only pin a
+  build that has one; `cargo horizon-mod update` moves the pin. The mod read here is
+  pinned to the Nightly of 2026-11-20, so a post-merge SDK exists.
+- The crate has a `testing` feature with an in-process fake server host.
+
+## Hooks seen (verified names, partial list)
+
+One `impl Hooks for <Type>` holds the hook methods the mod needs. These are the methods
+`mod-horizon` implements; the trait has more.
+
+| Hook | Signature |
+| --- | --- |
+| `blocks` | `(&self, context: &RegistrationContext, event: &mut BlocksEvent<'_>)` |
+| `items` | `(&self, context: &RegistrationContext, event: &mut ItemsEvent<'_>)` |
+| `server_about_to_start` | — |
+| `server_starting` | `(&self, host: &mut dyn ServerHost, event: &mut ServerStartingEvent)` |
+| `server_started` | `(&self, host: &mut dyn ServerHost, event: &mut ServerStartedEvent)` |
+| `server_stopping` | `(&self, host: &mut dyn ServerHost, event: &mut ServerStoppingEvent)` |
+| `server_stopped` | `(&self, host: &mut dyn ServerHost, event: &mut ServerStoppedEvent)` |
+| `register_commands` | `(&self, host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>)` |
+| `run_mod_command` | — |
+| `server_tick` | `(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>)` |
+| `player_tick_pre` | `(&self, host: HostSide<'_>, event: &mut PlayerTickPreEvent)` |
+| `player_tick_post` | `(&self, host: HostSide<'_>, event: &mut PlayerTickPostEvent)` |
+| `level_tick_pre` | `(&self, host: HostSide<'_>, event: &mut LevelTickPreEvent)` |
+| `level_tick_post` | `(&self, host: HostSide<'_>, event: &mut LevelTickPostEvent)` |
+| `level_load` | `(&self, host: &mut dyn ServerHost, event: &mut LevelLoadEvent<'_>)` |
+| `level_unload` | `(&self, host: &mut dyn ServerHost, event: &mut LevelUnloadEvent<'_>)` |
+| `game_rule_changed` | `(&self, host: &mut dyn ServerHost, event: &mut GameRuleChangedEvent<'_>)` |
+| `player_logged_in` | `(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>)` |
+| `player_logged_out` | `(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedOutEvent<'_>)` |
+| `player_respawned` | `(&self, host: &mut dyn ServerHost, event: &mut PlayerRespawnedEvent<'_>)` |
+| `player_clone` | `(&self, host: &mut dyn ServerHost, event: &mut PlayerCloneEvent<'_>)` |
+| `player_died` | `(&self, host: &mut dyn ServerHost, event: &mut PlayerDiedEvent<'_>)` |
+
+Events are `&mut`. The source names `Hooks::blocks` and `Hooks::items` as the
+counterparts of NeoForge's `RegisterEvent`. A hook can refuse what it cannot carry, and a
+cancelling injection is counted rather than guessed.
+
+Types seen in use: `RegistrationContext`, `BlocksEvent`, `ItemsEvent`, `PackageKind`,
+`Block`, `BlockShapes`, `BlockStateProperty`, `Item`, `Rarity`, `Tag`, `Nbt`, `Compound`,
+`Holder`, `Value`, `Attachments`, `AttachmentHost`, `AttachmentAccess`, `AttachmentError`,
+`Lifecycle`, `NativeError`, `NativeJar`, `BackendRef`, `Host`, `HostSide`, `ServerHost`,
+`PlayerRef`, `EntityRef`, `Hand`, `ItemStack`, and `brigadier::CommandArgument`.
+
+## What this changes for j2h
+
+- The 786-hook catalog from Phase 1 described the fork's native-hooks API. The official
+  API is `mod_api::Hooks`. The old catalog is obsolete.
+- `RequiredCapability::hook_hints` should carry official hook names. The next piece of
+  work is a table from the Java events and game methods j2h recognizes to the official
+  hooks; it needs the full catalog from an SDK.
+- The manifest shape is known, so packaging can be designed against it.
+
+## Not verified
+
+- The full hook catalog, the complete manifest field list, and what
+  `cargo horizon-mod hooks` prints.
+- The layout of a `.hmod` beyond "a flat zip".
+- Whether an SDK can be fetched from this sandbox. The official repository and the mod
+  registry both ask for credentials here.
