@@ -58,6 +58,19 @@ pub enum DepKind {
     LoadBefore,
 }
 
+impl DepKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Required => "required",
+            Self::Optional => "optional",
+            Self::Suggested => "suggested",
+            Self::Incompatible => "incompatible",
+            Self::Discouraged => "discouraged",
+            Self::LoadBefore => "load_before",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Side {

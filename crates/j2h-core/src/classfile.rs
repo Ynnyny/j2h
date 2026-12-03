@@ -251,6 +251,14 @@ impl ConstantPool {
         }
     }
 
+    /// The descriptor of a `CONSTANT_MethodType`.
+    pub fn method_type(&self, index: u16) -> Option<&str> {
+        match self.get(index)? {
+            Cp::MethodType(d) => self.utf8(*d),
+            _ => None,
+        }
+    }
+
     /// The text of a `CONSTANT_String`, unquoted.
     pub fn string_value(&self, index: u16) -> Option<&str> {
         match self.get(index)? {

@@ -64,6 +64,35 @@ fn has_event(
     })
 }
 
+/// Whether the subscription of `event` cancels it or replaces its result.
+fn mutates_outcome(analysis: &Analysis, event: &str) -> bool {
+    let found: Vec<bool> = analysis
+        .events
+        .iter()
+        .filter(|e| e.event == event)
+        .map(|e| e.mutates_outcome)
+        .collect();
+    assert!(!found.is_empty(), "no subscription of {event}");
+    assert!(
+        found.iter().all(|m| *m == found[0]),
+        "{event}: subscriptions disagree on mutates_outcome: {found:?}"
+    );
+    found[0]
+}
+
+fn ir(name: &str) -> j2h_core::ir::JavaHorizonIr {
+    let (loaded, analysis) = analyze(name);
+    j2h_core::features::build(
+        &loaded,
+        &analysis,
+        j2h_core::ir::Generator {
+            name: "java2horizon".to_owned(),
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+        },
+        Limits::default(),
+    )
+}
+
 const ALL_FIXTURES: [&str; 7] = [
     "fabric-basic.jar",
     "fabric-mixin.jar",
@@ -228,14 +257,19 @@ fn fabric_basic_registrations() {
     let block = by_id("fabric_basic:ruby_block");
     assert_eq!(block.kind, RegistrationKind::RegistryRegister);
     assert_eq!(block.registry.as_deref(), Some("BLOCK"));
-    // The block is held in a static field typed as the game's Block, so its
-    // class is not in the bytecode at this call.
-    assert_eq!(block.value_class, None);
+    // The static field read before the call is initialised with a vanilla
+    // Block: a block of the game registered under the mod's id.
+    assert_eq!(
+        block.value_class.as_deref(),
+        Some("net/minecraft/world/level/block/Block")
+    );
     let ore = by_id("fabric_basic:ruby_ore");
     assert_eq!(ore.registry.as_deref(), Some("BLOCK"));
     assert_eq!(ore.value_class.as_deref(), Some("com/example/fabric_basic/RubyOreBlock"));
     let item = by_id("fabric_basic:ruby");
     assert_eq!(item.registry.as_deref(), Some("ITEM"));
+    // The item field is initialised with the mod's own class.
+    assert_eq!(item.value_class.as_deref(), Some("com/example/fabric_basic/RubyItem"));
     let game_objects: BTreeSet<&str> = analysis
         .registrations
         .iter()
@@ -392,7 +426,7 @@ fn forge_basic_code() {
         .find(|r| r.kind == RegistrationKind::DeferredRegisterEntry)
         .expect("deferred entry");
     assert_eq!(entry.id.as_deref(), Some("ruby_block"));
-    assert_eq!(entry.registry.as_deref(), Some("block_behaviour"));
+    assert_eq!(entry.registry.as_deref(), Some("BLOCK"));
     assert_eq!(
         entry.value_class.as_deref(),
         Some("net/minecraft/world/level/block/Block")
@@ -449,7 +483,32 @@ fn neoforge_basic_code() {
         "com/example/neoforge_basic/NeoForgeBasic",
         "<init>"
     ));
-    assert_eq!(analysis.events.len(), 4, "{:?}", analysis.events);
+    assert!(has_event(
+        &analysis,
+        "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent",
+        EventMechanism::BusListener,
+        "com/example/neoforge_basic/NeoForgeBasic",
+        "<init>"
+    ));
+    assert_eq!(analysis.events.len(), 5, "{:?}", analysis.events);
+    // The annotated method cancels the event in its own body; the listener
+    // added as a method reference cancels it in the referenced method.
+    assert!(mutates_outcome(
+        &analysis,
+        "net/neoforged/neoforge/event/level/BlockEvent$BreakEvent"
+    ));
+    assert!(mutates_outcome(
+        &analysis,
+        "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent"
+    ));
+    assert!(!mutates_outcome(
+        &analysis,
+        "net/neoforged/neoforge/event/tick/ServerTickEvent$Post"
+    ));
+    assert!(!mutates_outcome(
+        &analysis,
+        "net/neoforged/neoforge/event/RegisterCommandsEvent"
+    ));
     let entity = class(&analysis, "com/example/neoforge_basic/RubyBlockEntity");
     assert_eq!(entity.game_kind, Some(GameKind::BlockEntity));
     let renderer = class(&analysis, "com/example/neoforge_basic/client/RubyRenderer");
@@ -561,6 +620,126 @@ fn analysis_is_deterministic() {
         let b = serde_json::to_string(&second).expect("serialize");
         assert_eq!(a, b, "{name}: analysis differs between runs");
     }
+}
+
+#[test]
+fn every_fixture_builds_a_consistent_ir() {
+    for name in ALL_FIXTURES {
+        let ir = ir(name);
+        assert_eq!(ir.totals.features, ir.features.len(), "{name}");
+        let ids: BTreeSet<&str> = ir.features.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids.len(), ir.features.len(), "{name}: duplicate feature id");
+        for feature in &ir.features {
+            assert_eq!(
+                feature.id,
+                format!("{}:{}", feature.kind.as_str(), feature.name),
+                "{name}"
+            );
+            for dependency in &feature.depends_on {
+                assert_ne!(dependency, &feature.id, "{name}: {} depends on itself", feature.id);
+                assert!(
+                    ids.contains(dependency.as_str()),
+                    "{name}: {} depends on unknown feature {dependency}",
+                    feature.id
+                );
+            }
+            assert!(!feature.source.is_empty(), "{name}: {} has no source", feature.id);
+        }
+        // The report survives a trip through JSON and back.
+        let text = serde_json::to_string(&ir).expect("ir json");
+        let back = j2h_core::ir::JavaHorizonIr::from_json(&text).expect("ir from json");
+        assert_eq!(back, ir, "{name}");
+    }
+}
+
+#[test]
+fn fabric_basic_ir() {
+    let ir = ir("fabric-basic.jar");
+    // One feature per registered id, not one per class that implements it.
+    for id in [
+        "block:fabric_basic:ruby_block",
+        "block:fabric_basic:ruby_ore",
+        "item:fabric_basic:ruby",
+    ] {
+        let feature = ir.feature(id).unwrap_or_else(|| panic!("no feature {id}"));
+        assert_eq!(feature.proposed_route, j2h_core::ir::Route::Content);
+    }
+    assert!(ir.feature("item:com/example/fabric_basic/RubyItem").is_none());
+    assert!(ir.feature("structure:fabric_basic:ruby_tower").is_some());
+    // The code that makes an item do something belongs to the item.
+    let use_item = ir
+        .feature("behaviour:com/example/fabric_basic/RubyItem/use")
+        .expect("use behaviour");
+    assert_eq!(use_item.depends_on, ["item:fabric_basic:ruby"]);
+    assert_eq!(use_item.proposed_route, j2h_core::ir::Route::Hooks);
+    // The entry point depends on what it sets up, not the other way round.
+    let entry = ir
+        .feature("entry_point:com/example/fabric_basic/ExampleMod")
+        .expect("entry point");
+    assert!(entry
+        .depends_on
+        .contains(&"command:com/example/fabric_basic/ExampleMod.onInitialize".to_owned()));
+    assert!(!entry
+        .depends_on
+        .contains(&"entry_point:com/example/fabric_basic/ExampleClient".to_owned()));
+    // A lambda is called by the game, not by the method that makes it.
+    let command = ir
+        .feature("event_handler:net/fabricmc/fabric/api/command/v2/CommandRegistrationCallback/com/example/fabric_basic/ExampleMod.lambda$onInitialize$0")
+        .expect("command callback");
+    assert!(command.depends_on.is_empty(), "{:?}", command.depends_on);
+    // Reflection is the one thing no route covers.
+    assert_eq!(
+        ir.feature("reflection:com/example/fabric_basic/ExampleMod.onInitialize")
+            .expect("reflection")
+            .proposed_route,
+        j2h_core::ir::Route::Gap
+    );
+}
+
+#[test]
+fn content_only_ir_links_data_to_data() {
+    let ir = ir("content-only.jar");
+    let placed = ir
+        .feature("worldgen:content_only:placed_feature/ruby_vein")
+        .expect("placed feature");
+    assert!(
+        placed
+            .depends_on
+            .contains(&"worldgen:content_only:feature/ruby_vein".to_owned()),
+        "{:?}",
+        placed.depends_on
+    );
+    let recipe = ir
+        .feature("recipe:content_only:ruby_block")
+        .expect("recipe");
+    assert!(recipe
+        .depends_on
+        .contains(&"block:content_only:ruby_block".to_owned()));
+    assert!(recipe.depends_on.contains(&"item:content_only:ruby".to_owned()));
+    assert_eq!(ir.totals.by_route.get("content"), Some(&29));
+}
+
+#[test]
+fn neoforge_basic_ir_marks_cancelling_handlers() {
+    let ir = ir("neoforge-basic.jar");
+    let handler = ir
+        .feature("event_handler:net/neoforged/neoforge/event/entity/player/PlayerInteractEvent/com/example/neoforge_basic/NeoForgeBasic.onInteract")
+        .expect("interact handler");
+    assert!(handler
+        .evidence
+        .iter()
+        .any(|e| e.contains("cancels the event")));
+    assert_eq!(handler.required_capabilities.len(), 1);
+    assert_eq!(
+        handler.required_capabilities[0].capability,
+        "event.playerinteractevent"
+    );
+    // The renderer is client-side code that never gets a registry id.
+    let renderer = ir
+        .feature("renderer:com/example/neoforge_basic/client/RubyRenderer")
+        .expect("renderer");
+    assert_eq!(renderer.side, Side::Client);
+    assert_eq!(renderer.proposed_route, j2h_core::ir::Route::Hooks);
 }
 
 #[test]

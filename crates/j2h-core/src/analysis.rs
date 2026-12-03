@@ -29,6 +29,7 @@ use serde_json::Value;
 
 use crate::classfile::{BootstrapMethod, ClassFile, ConstantPool, Cp, Method, parse_method_descriptor};
 use crate::metadata::Side;
+use crate::stackty::{self, InvokeKind, Value as StackValue};
 
 /// How sure a rule is about a fact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -87,6 +88,19 @@ impl GameKind {
             Self::Other => "other",
         }
     }
+}
+
+/// The `Registries` field a registry of this kind is held in, where the
+/// name is the one the game uses. `None` for the kinds that have no registry
+/// or whose field name is not certain.
+fn registry_field(kind: GameKind) -> Option<&'static str> {
+    Some(match kind {
+        GameKind::BlockBehaviour => "BLOCK",
+        GameKind::ItemBehaviour => "ITEM",
+        GameKind::BlockEntity => "BLOCK_ENTITY_TYPE",
+        GameKind::Entity => "ENTITY_TYPE",
+        _ => return None,
+    })
 }
 
 /// Classifies a `net/minecraft` class by package and name.
@@ -173,6 +187,13 @@ pub struct CallRef {
     pub kind: CallKind,
     /// The instruction's offset in the method's code.
     pub offset: u32,
+    /// What is known of the receiver, for calls that have one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub receiver: Option<StackValue>,
+    /// The arguments, with what is known of each: a type, a string literal
+    /// or a number literal.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub args: Vec<StackValue>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<u16>,
 }
@@ -215,8 +236,16 @@ pub struct IndySite {
     pub impl_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub impl_descriptor: Option<String>,
+    /// The descriptor of the functional interface method the call site
+    /// implements, from the bootstrap method (`(Levent;)V`). Its first
+    /// parameter is what the listener receives.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sam_descriptor: Option<String>,
     /// The instruction's offset in the method's code.
     pub offset: u32,
+    /// The arguments captured by the call site, with what is known of each.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub args: Vec<StackValue>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<u16>,
 }
@@ -231,6 +260,20 @@ impl IndySite {
     /// The type the call site produces (the functional interface).
     pub fn produced_type(&self) -> Option<String> {
         let (_, ret) = parse_method_descriptor(&self.descriptor);
+        (!ret.is_empty() && ret != "V").then_some(ret)
+    }
+
+    /// The type the listener receives: the first parameter of the functional
+    /// interface method.
+    pub fn sam_first_param(&self) -> Option<String> {
+        let descriptor = self.sam_descriptor.as_deref()?;
+        parse_method_descriptor(descriptor).0.into_iter().next()
+    }
+
+    /// The functional interface itself: the return type of its method.
+    pub fn sam_type(&self) -> Option<String> {
+        let descriptor = self.sam_descriptor.as_deref()?;
+        let (_, ret) = parse_method_descriptor(descriptor);
         (!ret.is_empty() && ret != "V").then_some(ret)
     }
 
@@ -290,6 +333,23 @@ impl MethodFacts {
     /// and array dimensions as written.
     pub fn parameter_types(&self) -> Vec<String> {
         parse_method_descriptor(&self.descriptor).0
+    }
+
+    /// The class whose constructor finished last before `offset`, among the
+    /// classes the method instantiated with `new`. This is the object an
+    /// expression such as `new Block(new Block.Properties())` produces: the
+    /// inner object is built first, the outer one last.
+    pub fn constructed_before(&self, offset: u32) -> Option<&str> {
+        self.calls
+            .iter()
+            .filter(|c| c.name == "<init>" && c.kind == CallKind::Special && c.offset < offset)
+            .rev()
+            .find(|c| {
+                self.new_sites
+                    .iter()
+                    .any(|(o, n)| *o < c.offset && n == &c.owner)
+            })
+            .map(|c| c.owner.as_str())
     }
 
     /// The string constants the method loads, in code order.
@@ -361,6 +421,9 @@ pub struct ClassFacts {
     /// The class this one is nested in, from `InnerClasses`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outer: Option<String>,
+    /// Methods that replace a method of a game class or interface.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub overrides: Vec<Override>,
     /// The first class in the superclass chain that the mod does not contain.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub external_super: Option<String>,
@@ -407,6 +470,18 @@ impl ClassFacts {
     }
 }
 
+/// A method of the mod that replaces a method of a game class.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Override {
+    pub name: String,
+    pub descriptor: String,
+    /// The class of the game where the replaced method was found, when the
+    /// game class was available to the analyzer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inherited_from: Option<String>,
+    pub confidence: Confidence,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EventMechanism {
@@ -429,9 +504,14 @@ pub struct EventSubscription {
     /// is not in the bytecode.
     pub event: String,
     pub mechanism: EventMechanism,
+    /// The method the call is made from.
     pub class: String,
     pub method: String,
     pub descriptor: String,
+    /// The method that runs when the event fires, as `class.name(descriptor)`,
+    /// when it is not the method the call is made from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub listener: Option<String>,
     /// Whether the handler cancels or replaces the event's outcome.
     pub mutates_outcome: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -482,6 +562,9 @@ pub struct Registration {
     /// The registry's field name (`BLOCK`, `ITEM`) or its type.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub registry: Option<String>,
+    /// The static field the registered value was read from, when it was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value_field: Option<String>,
     /// The id, as far as the bytecode shows it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -533,6 +616,10 @@ pub struct CallEdge {
     pub from_method: String,
     pub to_class: String,
     pub to_method: String,
+    /// True when the edge is a lambda or a method reference made at a
+    /// dynamic call site. The target is not called at that point: the
+    /// function object is created there and called later by whoever gets it.
+    pub dynamic: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -567,6 +654,20 @@ pub struct Analysis {
     pub side: Side,
     /// True when a dependency jar supplied the generic signatures.
     pub dependency_classes: usize,
+}
+
+impl Analysis {
+    /// Rebuilds the index of class names. The index is not serialized, so a
+    /// report read back from JSON has to rebuild it before anything looks a
+    /// class up by name.
+    pub fn reindex(&mut self) {
+        self.index = self
+            .classes
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.name.clone(), i))
+            .collect();
+    }
 }
 
 /// One class file to analyze.
@@ -666,7 +767,12 @@ fn generic_game_kind(signature: &str) -> Option<GameKind> {
     game_kind(&rest[..end])
 }
 
-fn method_facts(m: &Method, cp: &ConstantPool, bootstrap: &[BootstrapMethod]) -> MethodFacts {
+fn method_facts(
+    m: &Method,
+    cp: &ConstantPool,
+    bootstrap: &[BootstrapMethod],
+    class: &str,
+) -> MethodFacts {
     let mut facts = MethodFacts {
         name: m.name.clone(),
         descriptor: m.descriptor.clone(),
@@ -687,61 +793,66 @@ fn method_facts(m: &Method, cp: &ConstantPool, bootstrap: &[BootstrapMethod]) ->
         .into_iter()
         .collect();
     facts.line = code.line_numbers.iter().map(|(_, l)| *l).min();
+    // Calls, with the types and constants of their arguments.
+    for inv in stackty::simulate(code, cp, class, &m.descriptor, m.access & 0x0008 != 0) {
+        let line = code.line_of(inv.offset);
+        if inv.kind == InvokeKind::Dynamic {
+            let Some(Cp::InvokeDynamic { bsm, nat }) = cp.get(inv.index) else {
+                continue;
+            };
+            let (name, desc) = cp.name_and_type(*nat).unwrap_or(("", ""));
+            let bm = bootstrap.get(*bsm as usize);
+            let (boot_owner, boot_name) = bm
+                .and_then(|b| cp.method_handle(b.method_ref))
+                .map(|(o, n, _)| (o.to_owned(), n.to_owned()))
+                .unwrap_or_default();
+            // LambdaMetafactory's second argument is the implementation.
+            let impl_handle = bm.and_then(|b| {
+                b.arguments
+                    .iter()
+                    .filter_map(|a| cp.method_handle(*a))
+                    .next()
+            });
+            facts.indy.push(IndySite {
+                name: name.to_owned(),
+                descriptor: desc.to_owned(),
+                bootstrap_owner: boot_owner,
+                bootstrap_name: boot_name,
+                impl_owner: impl_handle.map(|(o, _, _)| o.to_owned()),
+                impl_name: impl_handle.map(|(_, n, _)| n.to_owned()),
+                impl_descriptor: impl_handle.map(|(_, _, d)| d.to_owned()),
+                // LambdaMetafactory's third argument is the descriptor of
+                // the functional interface method.
+                sam_descriptor: bm
+                    .and_then(|b| b.arguments.get(2))
+                    .and_then(|a| cp.method_type(*a))
+                    .map(str::to_owned),
+                offset: inv.offset,
+                args: inv.args,
+                line,
+            });
+            continue;
+        }
+        let kind = match inv.kind {
+            InvokeKind::Virtual => CallKind::Virtual,
+            InvokeKind::Special => CallKind::Special,
+            InvokeKind::Static => CallKind::Static,
+            _ => CallKind::Interface,
+        };
+        facts.calls.push(CallRef {
+            owner: inv.owner,
+            name: inv.name,
+            descriptor: inv.descriptor,
+            kind,
+            offset: inv.offset,
+            receiver: inv.receiver,
+            args: inv.args,
+            line,
+        });
+    }
     for insn in &code.instructions {
         let line = code.line_of(insn.offset);
         match insn.opcode {
-            0xb6 | 0xb7 | 0xb8 | 0xb9 => {
-                let Some(index) = insn.cp_index() else {
-                    continue;
-                };
-                let Some((owner, name, desc)) = cp.member_ref(index) else {
-                    continue;
-                };
-                let kind = match insn.opcode {
-                    0xb6 => CallKind::Virtual,
-                    0xb7 => CallKind::Special,
-                    0xb8 => CallKind::Static,
-                    _ => CallKind::Interface,
-                };
-                facts.calls.push(CallRef {
-                    owner: owner.to_owned(),
-                    name: name.to_owned(),
-                    descriptor: desc.to_owned(),
-                    kind,
-                    offset: insn.offset,
-                    line,
-                });
-            }
-            0xba => {
-                let Some(Cp::InvokeDynamic { bsm, nat }) = insn.cp_index().and_then(|i| cp.get(i))
-                else {
-                    continue;
-                };
-                let (name, desc) = cp.name_and_type(*nat).unwrap_or(("", ""));
-                let bm = bootstrap.get(*bsm as usize);
-                let (boot_owner, boot_name) = bm
-                    .and_then(|b| cp.method_handle(b.method_ref))
-                    .map(|(o, n, _)| (o.to_owned(), n.to_owned()))
-                    .unwrap_or_default();
-                // LambdaMetafactory's second argument is the implementation.
-                let impl_handle = bm.and_then(|b| {
-                    b.arguments
-                        .iter()
-                        .filter_map(|a| cp.method_handle(*a))
-                        .next()
-                });
-                facts.indy.push(IndySite {
-                    name: name.to_owned(),
-                    descriptor: desc.to_owned(),
-                    bootstrap_owner: boot_owner,
-                    bootstrap_name: boot_name,
-                    impl_owner: impl_handle.map(|(o, _, _)| o.to_owned()),
-                    impl_name: impl_handle.map(|(_, n, _)| n.to_owned()),
-                    impl_descriptor: impl_handle.map(|(_, _, d)| d.to_owned()),
-                    offset: insn.offset,
-                    line,
-                });
-            }
             0xb2..=0xb5 => {
                 let Some(index) = insn.cp_index() else {
                     continue;
@@ -883,11 +994,12 @@ fn analyze_class(
     file: &ClassFile,
     own: &BTreeSet<String>,
     deps: &BTreeMap<String, ClassFile>,
+    uncertainties: &mut Vec<Uncertainty>,
 ) -> ClassFacts {
     let methods: Vec<MethodFacts> = file
         .methods
         .iter()
-        .map(|m| method_facts(m, &file.cp, &file.bootstrap_methods))
+        .map(|m| method_facts(m, &file.cp, &file.bootstrap_methods, &file.name))
         .collect();
     let refs = referenced_classes(file, &methods);
     let mut facts = ClassFacts {
@@ -956,7 +1068,129 @@ fn analyze_class(
         }
     }
     facts.methods = methods;
+    facts.overrides = find_overrides(&facts, deps, uncertainties);
     facts
+}
+
+/// Whether a method can replace an inherited one: not a constructor, not
+/// static, not private, not synthetic, not final.
+fn can_override(m: &MethodFacts) -> bool {
+    const ACC_PRIVATE: u16 = 0x0002;
+    const ACC_STATIC: u16 = 0x0008;
+    const ACC_FINAL: u16 = 0x0010;
+    const ACC_SYNTHETIC: u16 = 0x1000;
+    m.access & (ACC_PRIVATE | ACC_STATIC | ACC_FINAL | ACC_SYNTHETIC) == 0
+        && m.name != "<init>"
+        && m.name != "<clinit>"
+        && m.has_code
+}
+
+/// The methods of `class` and of its superclasses that are in `deps`.
+fn chain<'a>(deps: &'a BTreeMap<String, ClassFile>, class: &str) -> Vec<&'a ClassFile> {
+    let mut out = Vec::new();
+    let mut cursor = Some(class.to_owned());
+    let mut seen = BTreeSet::new();
+    while let Some(name) = cursor {
+        if !seen.insert(name.clone()) {
+            break;
+        }
+        let Some(file) = deps.get(&name) else {
+            break;
+        };
+        out.push(file);
+        cursor = file.super_name.clone();
+    }
+    out
+}
+
+/// Finds the methods of a class that replace methods of a game class.
+///
+/// When the game class is in the dependency jars the match is by name and
+/// descriptor and is certain. When it is not, every method that could replace
+/// an inherited one is taken as an override and the class is marked as
+/// uncertain, so a person can check it.
+fn find_overrides(
+    facts: &ClassFacts,
+    deps: &BTreeMap<String, ClassFile>,
+    uncertainties: &mut Vec<Uncertainty>,
+) -> Vec<Override> {
+    let mut out = Vec::new();
+    let Some(super_name) = facts.external_super.as_deref() else {
+        return out;
+    };
+    // Only game classes and game interfaces are replaced.
+    let extends_game = facts.game_kind.is_some_and(|k| k != GameKind::Other);
+    let game_interfaces: Vec<&String> = facts
+        .game_interfaces
+        .iter()
+        .collect();
+    if !extends_game && game_interfaces.is_empty() {
+        return out;
+    }
+    let super_chain = chain(deps, super_name);
+    let interface_files: Vec<&ClassFile> = game_interfaces
+        .iter()
+        .filter_map(|i| deps.get(i.as_str()))
+        .collect();
+    let mut assumed = false;
+    for m in facts.methods.iter().filter(|m| can_override(m)) {
+        let mut found = None;
+        for file in &super_chain {
+            if file
+                .methods
+                .iter()
+                .any(|x| x.name == m.name && x.descriptor == m.descriptor)
+            {
+                found = Some(file.name.clone());
+                break;
+            }
+        }
+        if found.is_none() {
+            // An interface method may be implemented with narrower parameter
+            // types than the interface declares, so a generic override has a
+            // different descriptor. Match on the name and parameter count.
+            let arity = parse_method_descriptor(&m.descriptor).0.len();
+            for file in &interface_files {
+                if file
+                    .methods
+                    .iter()
+                    .any(|x| x.name == m.name && parse_method_descriptor(&x.descriptor).0.len() == arity)
+                {
+                    found = Some(file.name.clone());
+                    break;
+                }
+            }
+        }
+        match found {
+            Some(inherited_from) => out.push(Override {
+                name: m.name.clone(),
+                descriptor: m.descriptor.clone(),
+                inherited_from: Some(inherited_from),
+                confidence: Confidence::High,
+            }),
+            None if super_chain.is_empty() && interface_files.is_empty() => {
+                assumed = true;
+                out.push(Override {
+                    name: m.name.clone(),
+                    descriptor: m.descriptor.clone(),
+                    inherited_from: None,
+                    confidence: Confidence::Medium,
+                });
+            }
+            None => {}
+        }
+    }
+    if assumed {
+        uncertainties.push(Uncertainty {
+            kind: "super_class_unavailable".to_owned(),
+            subject: facts.name.clone(),
+            message: format!(
+                "{} extends {} but that class was not given to the analyzer; its methods that could replace inherited ones are taken as overrides",
+                facts.name, super_name
+            ),
+        });
+    }
+    out
 }
 
 /// Runs every rule over the mod's classes.
@@ -993,7 +1227,7 @@ pub fn analyze(classes: &[Input<'_>], deps: &[Input<'_>]) -> Analysis {
     for (entry, result) in &parsed {
         match result {
             Ok(file) => {
-                let facts = analyze_class(file, &own, &dep_index);
+                let facts = analyze_class(file, &own, &dep_index, &mut analysis.uncertainties);
                 analysis.index.insert(facts.name.clone(), analysis.classes.len());
                 analysis.classes.push(facts);
             }
@@ -1069,6 +1303,7 @@ pub fn analyze(classes: &[Input<'_>], deps: &[Input<'_>]) -> Analysis {
                         from_method: m.id(),
                         to_class: c.owner.clone(),
                         to_method: format!("{}{}", c.name, c.descriptor),
+                        dynamic: false,
                     });
                 }
             }
@@ -1080,6 +1315,7 @@ pub fn analyze(classes: &[Input<'_>], deps: &[Input<'_>]) -> Analysis {
                             from_method: m.id(),
                             to_class: o.clone(),
                             to_method: format!("{n}{d}"),
+                            dynamic: true,
                         });
                     }
                 }
@@ -1099,7 +1335,8 @@ pub fn analyze(classes: &[Input<'_>], deps: &[Input<'_>]) -> Analysis {
             detect_api_uses(facts, m, &mut analysis);
         }
     }
-    link_registration_values(&classes_snapshot, &own, &mut analysis);
+    link_registration_values(&classes_snapshot, &mut analysis);
+    resolve_listeners(&classes_snapshot, &mut analysis);
     analysis.events.sort_by(|a, b| {
         (&a.event, &a.class, &a.method).cmp(&(&b.event, &b.class, &b.method))
     });
@@ -1190,6 +1427,7 @@ fn detect_events(
                 class: facts.name.clone(),
                 method: m.name.clone(),
                 descriptor: m.descriptor.clone(),
+                listener: None,
                 mutates_outcome: mutates,
                 line: m.line,
                 confidence: Confidence::High,
@@ -1206,181 +1444,174 @@ fn detect_events(
             });
         }
     }
-    // Look back at what produced the argument of each call: the call sites,
-    // field reads and dynamic sites of the method, in code order.
-    let mut last_indy: Option<IndySite> = None;
-    let mut last_static_field: Option<FieldRef> = None;
-    let mut timeline: Vec<(u32, TimelineItem)> = Vec::new();
-    timeline.extend(m.calls.iter().enumerate().map(|(i, c)| (c.offset, TimelineItem::Call(i))));
-    timeline.extend(
-        m.field_refs
-            .iter()
-            .enumerate()
-            .map(|(i, f)| (f.offset, TimelineItem::Field(i))),
-    );
-    timeline.extend(m.indy.iter().enumerate().map(|(i, s)| (s.offset, TimelineItem::Indy(i))));
-    timeline.sort_by_key(|(offset, _)| *offset);
-    for (_, item) in timeline {
-        match item {
-            TimelineItem::Indy(i) => last_indy = Some(m.indy[i].clone()),
-            TimelineItem::Field(i) => {
-                if m.field_refs[i].kind == FieldRefKind::GetStatic {
-                    last_static_field = Some(m.field_refs[i].clone());
-                }
-            }
-            TimelineItem::Call(i) => {
-                let call = &m.calls[i];
-                // 2. `EVENT_BUS.addListener(listener)`.
-                if call.name == "addListener"
-                    && simple_name(&call.owner) == "IEventBus"
-                    && call.descriptor.starts_with("(Ljava/util/function/Consumer;")
-                {
-                    let event = last_indy.as_ref().and_then(|s| s.impl_first_param());
-                    match event {
-                        Some(event) => analysis.events.push(EventSubscription {
-                            event,
-                            mechanism: EventMechanism::BusListener,
-                            class: facts.name.clone(),
-                            method: m.name.clone(),
-                            descriptor: m.descriptor.clone(),
-                            mutates_outcome: mutates,
-                            line: call.line,
-                            confidence: Confidence::High,
-                            evidence: format!(
-                                "{}.addListener with {} {}",
-                                call.owner,
-                                last_indy
-                                    .as_ref()
-                                    .map(|s| format!("{} {}", s.impl_owner.clone().unwrap_or_default(), s.impl_name.clone().unwrap_or_default()))
-                                    .unwrap_or_default(),
-                                last_indy.as_ref().and_then(|s| s.impl_descriptor.clone()).unwrap_or_default()
-                            ),
-                        }),
-                        None => analysis.uncertainties.push(Uncertainty {
-                            kind: "listener_without_target".to_owned(),
-                            subject: format!("{}.{}", facts.name, m.name),
-                            message: "addListener(Consumer) call whose listener could not be resolved"
-                                .to_owned(),
-                        }),
-                    }
-                }
-                // 3. Fabric and Quilt `Event<T>.register(listener)`.
-                if call.name == "register"
-                    && call.descriptor == "(Ljava/lang/Object;)V"
-                    && (call.owner == FABRIC_EVENT
-                        || call.owner == QUILT_EVENT
-                        || (simple_name(&call.owner) == "Event"
-                            && (call.owner.starts_with("net/fabricmc/")
-                                || call.owner.starts_with("org/quiltmc/"))))
-                {
-                    let mechanism = if call.owner.starts_with("org/quiltmc/") {
-                        EventMechanism::QuiltEvent
-                    } else {
-                        EventMechanism::FabricEvent
-                    };
-                    // The listener interface the dynamic call site produces is
-                    // the event type, when the listener is a lambda or a
-                    // method reference passed straight to `register`.
-                    let produced = last_indy.as_ref().and_then(|s| s.produced_type());
-                    let (event, confidence, evidence) = match produced {
-                        Some(t) if !t.starts_with("java/") => (
-                            t.clone(),
-                            Confidence::High,
-                            format!(
-                                "{}.register with a listener of type {}",
-                                call.owner, t
-                            ),
-                        ),
-                        _ => {
-                            // The field's generic type is in the API's class
-                            // file, not in the mod's.
-                            let field = last_static_field.clone();
-                            let from_signature = field.as_ref().and_then(|f| {
-                                let class = deps.get(&f.owner)?;
-                                let field = class.fields.iter().find(|x| x.name == f.name)?;
-                                let sig = field.signature.as_deref()?;
-                                let start = sig.find("Lnet/")?;
-                                let rest = &sig[start + 1..];
-                                let end = rest.find(';')?;
-                                Some(rest[..end].to_owned())
-                            });
-                            match (from_signature, field) {
-                                (Some(event), Some(f)) => (
-                                    event.clone(),
-                                    Confidence::Medium,
-                                    format!(
-                                        "{}.{} is Event<{}> by its signature in the dependency",
-                                        f.owner, f.name, event
-                                    ),
-                                ),
-                                (None, Some(f)) => {
-                                    analysis.uncertainties.push(Uncertainty {
-                                        kind: "event_generic_unresolved".to_owned(),
-                                        subject: format!("{}.{}", f.owner, f.name),
-                                        message: format!(
-                                            "{}.{} is an Event<T> whose type argument is not in the mod's bytecode; give the dependency jar to resolve it",
-                                            f.owner, f.name
-                                        ),
-                                    });
-                                    (
-                                        format!("{}.{}", f.owner, f.name),
-                                        Confidence::Low,
-                                        format!(
-                                            "{}.{} is an Event<T>; its type argument is unknown",
-                                            f.owner, f.name
-                                        ),
-                                    )
-                                }
-                                (None, None) => (
-                                    call.owner.clone(),
-                                    Confidence::Low,
-                                    "Event.register call with no field read before it".to_owned(),
-                                ),
-                                (Some(event), None) => (event, Confidence::Medium, String::new()),
-                            }
-                        }
-                    };
+    // The dynamic call site that produced the argument of each call is the
+    // last one before it, so the sites and the calls are walked together in
+    // code order.
+    let mut next_indy = 0usize;
+    for call in &m.calls {
+        while next_indy < m.indy.len() && m.indy[next_indy].offset < call.offset {
+            next_indy += 1;
+        }
+        let site = if next_indy == 0 {
+            None
+        } else {
+            Some(&m.indy[next_indy - 1])
+        };
+        // Each rule below uses it once; the rules are alternatives.
+        let listener = site.and_then(listener_of);
+        // 2. `EVENT_BUS.addListener(listener)`.
+        if call.name == "addListener"
+            && simple_name(&call.owner) == "IEventBus"
+            && call.descriptor.starts_with("(Ljava/util/function/Consumer;")
+        {
+            // The listener is a `Consumer<Event>`: the event is the first
+            // parameter of the functional interface method.
+            let event = site
+                .and_then(|s| s.sam_first_param().or_else(|| s.impl_first_param()));
+            match event {
+                Some(event) => {
+                    let evidence = format!(
+                        "{}.addListener with {}",
+                        call.owner,
+                        listener.as_deref().unwrap_or("a listener")
+                    );
                     analysis.events.push(EventSubscription {
                         event,
-                        mechanism,
+                        mechanism: EventMechanism::BusListener,
                         class: facts.name.clone(),
                         method: m.name.clone(),
                         descriptor: m.descriptor.clone(),
+                        listener: listener.clone(),
                         mutates_outcome: mutates,
                         line: call.line,
-                        confidence,
+                        confidence: Confidence::High,
                         evidence,
-                    });
+                    })
                 }
-                // 4. A callback interface's static `register(listener)`.
-                if call.name == "register"
-                    && call.kind == CallKind::Static
-                    && call.descriptor.ends_with(";)V")
-                    && call.descriptor.starts_with("(L")
-                {
-                    if let Some(listener) = class_of_descriptor(
-                        call.descriptor
-                            .trim_start_matches('(')
-                            .trim_end_matches(")V"),
-                    ) {
-                        let api = api_root(listener);
-                        if matches!(api, "fabric" | "quilt" | "forge" | "neoforge") {
-                            analysis.events.push(EventSubscription {
-                                event: listener.to_owned(),
-                                mechanism: EventMechanism::StaticRegister,
-                                class: facts.name.clone(),
-                                method: m.name.clone(),
-                                descriptor: m.descriptor.clone(),
-                                mutates_outcome: mutates,
-                                line: call.line,
-                                confidence: Confidence::High,
-                                evidence: format!(
-                                    "{}.register takes a {} listener",
-                                    call.owner, listener
+                None => analysis.uncertainties.push(Uncertainty {
+                    kind: "listener_without_target".to_owned(),
+                    subject: format!("{}.{}", facts.name, m.name),
+                    message: "addListener(Consumer) call whose listener could not be resolved"
+                        .to_owned(),
+                }),
+            }
+        }
+        // 3. Fabric and Quilt `Event<T>.register(listener)`.
+        if call.name == "register"
+            && call.descriptor == "(Ljava/lang/Object;)V"
+            && (call.owner == FABRIC_EVENT
+                || call.owner == QUILT_EVENT
+                || (simple_name(&call.owner) == "Event"
+                    && (call.owner.starts_with("net/fabricmc/")
+                        || call.owner.starts_with("org/quiltmc/"))))
+        {
+            let mechanism = if call.owner.starts_with("org/quiltmc/") {
+                EventMechanism::QuiltEvent
+            } else {
+                EventMechanism::FabricEvent
+            };
+            // The listener interface is the event type. It is the type of
+            // the argument when the listener is a lambda or a method
+            // reference passed straight to `register`.
+            let argument = call
+                .args
+                .first()
+                .and_then(StackValue::class_name)
+                .filter(|t| !t.starts_with("java/"))
+                .map(str::to_owned)
+                .or_else(|| site.and_then(IndySite::sam_type));
+            let (event, confidence, evidence) = match argument {
+                Some(event) => (
+                    event.clone(),
+                    Confidence::High,
+                    format!("{}.register with a listener of type {event}", call.owner),
+                ),
+                None => {
+                    // The field's generic type is in the API's class file,
+                    // not in the mod's.
+                    let field = call.receiver.as_ref().and_then(StackValue::static_field);
+                    let from_signature = field.and_then(|field| {
+                        let (owner, name) = field.rsplit_once('.')?;
+                        let class = deps.get(owner)?;
+                        let field = class.fields.iter().find(|x| x.name == name)?;
+                        let sig = field.signature.as_deref()?;
+                        let start = sig.find("Lnet/")?;
+                        let rest = &sig[start + 1..];
+                        let end = rest.find(';')?;
+                        Some(rest[..end].to_owned())
+                    });
+                    match (from_signature, field) {
+                        (Some(event), Some(field)) => (
+                            event.clone(),
+                            Confidence::Medium,
+                            format!(
+                                "{field} is Event<{event}> by its signature in the dependency"
+                            ),
+                        ),
+                        (None, Some(field)) => {
+                            analysis.uncertainties.push(Uncertainty {
+                                kind: "event_generic_unresolved".to_owned(),
+                                subject: field.to_owned(),
+                                message: format!(
+                                    "{field} is an Event<T> whose type argument is not in the mod's bytecode; give the dependency jar to resolve it"
                                 ),
                             });
+                            (
+                                field.to_owned(),
+                                Confidence::Low,
+                                format!("{field} is an Event<T>; its type argument is unknown"),
+                            )
                         }
+                        _ => (
+                            call.owner.clone(),
+                            Confidence::Low,
+                            "Event.register call on a value that is not a field".to_owned(),
+                        ),
                     }
+                }
+            };
+            analysis.events.push(EventSubscription {
+                event,
+                mechanism,
+                class: facts.name.clone(),
+                method: m.name.clone(),
+                descriptor: m.descriptor.clone(),
+                listener: listener.clone(),
+                mutates_outcome: mutates,
+                line: call.line,
+                confidence,
+                evidence,
+            });
+        }
+        // 4. A callback interface's static `register(listener)`.
+        if call.name == "register"
+            && call.kind == CallKind::Static
+            && call.descriptor.ends_with(";)V")
+            && call.descriptor.starts_with("(L")
+        {
+            if let Some(listener_type) = class_of_descriptor(
+                call.descriptor
+                    .trim_start_matches('(')
+                    .trim_end_matches(")V"),
+            ) {
+                let api = api_root(listener_type);
+                if matches!(api, "fabric" | "quilt" | "forge" | "neoforge") {
+                    let evidence = format!(
+                        "{}.register takes a {listener_type} listener",
+                        call.owner
+                    );
+                    analysis.events.push(EventSubscription {
+                        event: listener_type.to_owned(),
+                        mechanism: EventMechanism::StaticRegister,
+                        class: facts.name.clone(),
+                        method: m.name.clone(),
+                        descriptor: m.descriptor.clone(),
+                        listener: listener.clone(),
+                        mutates_outcome: mutates,
+                        line: call.line,
+                        confidence: Confidence::High,
+                        evidence,
+                    });
                 }
             }
         }
@@ -1388,31 +1619,43 @@ fn detect_events(
     let _ = own;
 }
 
-enum TimelineItem {
-    Call(usize),
-    Field(usize),
-    Indy(usize),
+/// The method a dynamic call site points at, as `class.name(descriptor)`.
+fn listener_of(site: &IndySite) -> Option<String> {
+    Some(format!(
+        "{}.{}{}",
+        site.impl_owner.as_deref()?,
+        site.impl_name.as_deref()?,
+        site.impl_descriptor.as_deref()?
+    ))
 }
 
-fn registry_field_before(m: &MethodFacts, at: u32) -> Option<String> {
-    m.field_refs
-        .iter()
-        .rev()
-        .find(|f| {
-            f.kind == FieldRefKind::GetStatic
-                && f.owner.ends_with("/Registries")
-                && f.offset < at
-        })
-        .map(|f| f.name.clone())
+
+/// The registry's field name, when the argument is a field of the game's
+/// `Registries` class (`Registries.BLOCK`).
+fn registry_argument(value: Option<&StackValue>) -> Option<String> {
+    let field = value?.static_field()?;
+    let (owner, name) = field.rsplit_once('.')?;
+    owner.ends_with("/Registries").then(|| name.to_owned())
 }
 
-/// The strings loaded between two code offsets, in code order.
-fn strings_between(m: &MethodFacts, after: u32, before: u32) -> Vec<String> {
-    m.string_sites
-        .iter()
-        .filter(|(o, _)| *o >= after && *o < before)
-        .map(|(_, s)| s.clone())
-        .collect()
+/// The id built just before `offset`, read from the `Identifier` (or the
+/// older `ResourceLocation`) the method constructed for it.
+fn identifier_before(m: &MethodFacts, offset: u32) -> Option<String> {
+    let call = m.calls.iter().rev().find(|c| {
+        c.offset < offset
+            && matches!(simple_name(&c.owner), "Identifier" | "ResourceLocation")
+            && (c.name == "<init>"
+                || matches!(
+                    c.name.as_str(),
+                    "of" | "fromNamespaceAndPath" | "tryBuild" | "parse"
+                ))
+    })?;
+    let strings: Vec<&str> = call.args.iter().filter_map(StackValue::as_str).collect();
+    match strings.as_slice() {
+        [one] if one.contains(':') => Some((*one).to_owned()),
+        [namespace, path] => Some(format!("{namespace}:{path}")),
+        _ => None,
+    }
 }
 
 fn detect_registrations(
@@ -1421,33 +1664,38 @@ fn detect_registrations(
     classes: &[ClassFacts],
     analysis: &mut Analysis,
 ) {
-    // The id of a `Registry.register` call is built from the string constants
-    // loaded since the previous such call.
-    let mut previous_register = 0u32;
     for call in &m.calls {
         // `Registry.register(Registries.BLOCK, id, value)`.
         if call.kind == CallKind::Static
             && call.owner == "net/minecraft/core/Registry"
             && call.name == "register"
         {
-            let registry = registry_field_before(m, call.offset);
-            let strings = strings_between(m, previous_register, call.offset);
-            previous_register = call.offset;
-            let id = match strings.as_slice() {
-                [.., one] if one.contains(':') => Some(one.clone()),
-                [.., namespace, path] => Some(format!("{namespace}:{path}")),
-                _ => None,
+            let registry = registry_argument(call.args.first());
+            let id = identifier_before(m, call.offset);
+            let value = call.args.get(2);
+            // A value read from a static field is resolved later, from what
+            // the field was initialised with.
+            let value_field = value.and_then(StackValue::static_field).map(str::to_owned);
+            let value_class = match value {
+                Some(StackValue::StaticField { .. }) | None => None,
+                Some(other) => other.class_name().map(str::to_owned),
+            };
+            let confidence = if id.is_some() && (value_class.is_some() || value_field.is_some()) {
+                Confidence::High
+            } else {
+                Confidence::Medium
             };
             analysis.registrations.push(Registration {
                 kind: RegistrationKind::RegistryRegister,
                 registry,
+                value_field,
                 id,
-                value_class: None,
+                value_class,
                 class: facts.name.clone(),
                 method: m.name.clone(),
                 offset: call.offset,
                 line: call.line,
-                confidence: Confidence::Medium,
+                confidence,
                 evidence: "Registry.register(Registries.*, Identifier, value)".to_owned(),
             });
         }
@@ -1458,8 +1706,9 @@ fn detect_registrations(
         {
             analysis.registrations.push(Registration {
                 kind: RegistrationKind::DeferredRegister,
-                registry: registry_field_before(m, call.offset),
-                id: m.strings().first().cloned(),
+                registry: registry_argument(call.args.first()),
+                value_field: None,
+                id: call.args.get(1).and_then(StackValue::as_str).map(str::to_owned),
                 value_class: None,
                 class: facts.name.clone(),
                 method: m.name.clone(),
@@ -1474,30 +1723,25 @@ fn detect_registrations(
             && simple_name(&call.owner) == "DeferredRegister"
             && call.descriptor.starts_with("(Ljava/lang/String;")
         {
-            // The registry is the generic argument of the field that was read.
-            let registry = m
-                .field_refs
-                .iter()
-                .rev()
-                .find(|f| {
-                    f.kind == FieldRefKind::GetStatic
-                        && f.owner == facts.name
-                        && f.offset < call.offset
+            // The registry is the generic argument of the mod's field the
+            // register was read from.
+            let registry = call
+                .receiver
+                .as_ref()
+                .and_then(StackValue::static_field)
+                .and_then(|field| {
+                    let (owner, name) = field.rsplit_once('.')?;
+                    (owner == facts.name).then_some(name)
                 })
-                .and_then(|f| facts.field(&f.name))
+                .and_then(|name| facts.field(name))
                 .and_then(|f| f.signature.as_deref())
                 .and_then(generic_game_kind)
-                .map(|k| k.as_str().to_owned());
-            let name = m
-                .string_sites
-                .iter()
-                .rev()
-                .find(|(o, _)| *o < call.offset)
-                .map(|(_, s)| s.clone());
+                .map(|k| registry_field(k).unwrap_or(k.as_str()).to_owned());
             analysis.registrations.push(Registration {
                 kind: RegistrationKind::DeferredRegisterEntry,
                 registry,
-                id: name,
+                value_field: None,
+                id: call.args.first().and_then(StackValue::as_str).map(str::to_owned),
                 value_class: None,
                 class: facts.name.clone(),
                 method: m.name.clone(),
@@ -1519,6 +1763,7 @@ fn detect_registrations(
                 analysis.registrations.push(Registration {
                     kind: RegistrationKind::GameObject,
                     registry: Some(kind.as_str().to_owned()),
+                    value_field: None,
                     id: None,
                     value_class: Some(t.clone()),
                     class: facts.name.clone(),
@@ -1537,16 +1782,56 @@ fn detect_registrations(
     }
 }
 
-/// Finds the class each registration registers.
+/// Looks at the body of each listener that was passed as a method reference
+/// or a lambda, to see whether it cancels the event or replaces its result.
+fn resolve_listeners(classes: &[ClassFacts], analysis: &mut Analysis) {
+    const OUTCOME_CALLS: [&str; 5] = [
+        "cancel",
+        "setCanceled",
+        "setResult",
+        "setReturnValue",
+        "setAccepted",
+    ];
+    for event in &mut analysis.events {
+        let Some(listener) = event.listener.clone() else {
+            continue;
+        };
+        // `class.name(descriptor)`
+        let Some((class, rest)) = listener.split_once('.') else {
+            continue;
+        };
+        let Some(open) = rest.find('(') else {
+            continue;
+        };
+        let name = &rest[..open];
+        let descriptor = &rest[open..];
+        let Some(target) = classes.iter().find(|c| c.name == class) else {
+            continue;
+        };
+        let Some(method) = target
+            .methods
+            .iter()
+            .find(|m| m.name == name && m.descriptor == descriptor)
+        else {
+            continue;
+        };
+        if method
+            .calls
+            .iter()
+            .any(|c| OUTCOME_CALLS.contains(&c.name.as_str()))
+        {
+            event.mutates_outcome = true;
+        }
+    }
+}
+
+/// Refines the class each registration registers.
 ///
-/// The registered value is not a parameter type of `register`, so it is
-/// traced one step back: the mod's static field that was read before the
-/// call, the supplier lambda's body, or the `new` in the same stretch of code.
-fn link_registration_values(
-    classes: &[ClassFacts],
-    own: &BTreeSet<String>,
-    analysis: &mut Analysis,
-) {
+/// The argument of `register` is typed as the game class, so a subclass held
+/// in a static field is not visible at the call. This traces one step back:
+/// the mod's static field that was read before the call, or the body of the
+/// supplier lambda.
+fn link_registration_values(classes: &[ClassFacts], analysis: &mut Analysis) {
     // `owner.field` -> the class instantiated and stored there in `<clinit>`.
     let mut field_values: BTreeMap<String, String> = BTreeMap::new();
     for c in classes {
@@ -1554,34 +1839,16 @@ fn link_registration_values(
             continue;
         };
         for (offset, field) in &clinit.static_stores {
-            let value = clinit
-                .new_sites
-                .iter()
-                .rev()
-                .find(|(o, _)| o < offset)
-                .map(|(_, name)| name.clone());
-            if let Some(value) = value {
-                if own.contains(&value) {
-                    field_values.insert(format!("{}.{}", c.name, field), value);
-                }
+            // `field` is already `owner.name`. The value may be a class of
+            // the game: a vanilla block registered under a new id.
+            if let Some(value) = clinit.constructed_before(*offset) {
+                field_values.insert(field.clone(), value.to_owned());
             }
         }
     }
     let by_name: BTreeMap<&str, &ClassFacts> =
         classes.iter().map(|c| (c.name.as_str(), c)).collect();
-    // The first class a method instantiates.
-    let first_new = |class: &str, method: &str| -> Option<String> {
-        let c = by_name.get(class)?;
-        c.methods
-            .iter()
-            .find(|m| m.name == method)
-            .and_then(|m| m.new_sites.first())
-            .map(|(_, name)| name.clone())
-    };
     for reg in &mut analysis.registrations {
-        if reg.value_class.is_some() {
-            continue;
-        }
         let Some(class) = by_name.get(reg.class.as_str()) else {
             continue;
         };
@@ -1591,44 +1858,21 @@ fn link_registration_values(
         let offset = reg.offset;
         match reg.kind {
             RegistrationKind::RegistryRegister => {
-                // The mod's own static field read just before the call.
-                let field = method
-                    .static_loads
-                    .iter()
-                    .rev()
-                    .find(|(o, f)| *o < offset && f.starts_with(&format!("{}.", reg.class)))
-                    .map(|(_, f)| f.clone());
-                if let Some(field) = &field {
-                    if let Some(value) = field_values.get(field) {
-                        reg.value_class = Some(value.clone());
-                        reg.evidence
-                            .push_str(&format!("; registers {field}, initialised with new {value}"));
-                        continue;
-                    }
-                }
-                // Otherwise a class instantiated since the previous register.
-                let previous = method
-                    .calls
-                    .iter()
-                    .filter(|c| {
-                        c.owner == "net/minecraft/core/Registry"
-                            && c.name == "register"
-                            && c.offset < offset
-                    })
-                    .map(|c| c.offset)
-                    .max()
-                    .unwrap_or(0);
-                if let Some((_, value)) = method
-                    .new_sites
-                    .iter()
-                    .find(|(o, n)| *o >= previous && *o < offset && own.contains(n))
-                {
+                // The value was read from a static field of the mod.
+                let Some(field) = reg.value_field.clone() else {
+                    continue;
+                };
+                if let Some(value) = field_values.get(&field) {
                     reg.value_class = Some(value.clone());
-                    reg.evidence
-                        .push_str(&format!("; registers new {value}"));
+                    reg.evidence.push_str(&format!(
+                        "; registers {field}, initialised with new {value}"
+                    ));
                 }
             }
             RegistrationKind::DeferredRegisterEntry => {
+                if reg.value_class.is_some() {
+                    continue;
+                }
                 // The supplier: a lambda or a constructor reference made
                 // just before the call.
                 let site = method.indy.iter().rev().find(|s| {
@@ -1651,13 +1895,13 @@ fn link_registration_values(
                 let Some(target) = by_name.get(owner.as_str()) else {
                     continue;
                 };
+                // The supplier returns the object it constructs last.
                 let value = target
                     .methods
                     .iter()
                     .find(|m| m.id() == method_id)
-                    .and_then(|m| m.new_sites.iter().find(|(_, n)| own.contains(n)))
-                    .map(|(_, n)| n.clone())
-                    .or_else(|| first_new(owner, name));
+                    .and_then(|m| m.constructed_before(u32::MAX))
+                    .map(str::to_owned);
                 if let Some(value) = value {
                     reg.value_class = Some(value.clone());
                     reg.evidence

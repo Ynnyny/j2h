@@ -8,6 +8,7 @@ import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -23,11 +24,13 @@ public class NeoForgeBasic {
     public NeoForgeBasic() {
         NeoForge.EVENT_BUS.addListener(this::onServerTick);
         NeoForge.EVENT_BUS.addListener(NeoForgeBasic::onRegisterCommands);
+        NeoForge.EVENT_BUS.addListener(this::onInteract);
     }
 
     @SubscribeEvent
     public void onBlockBreak(BlockEvent.BreakEvent event) {
         Object handler = Capabilities.ItemHandler.BLOCK;
+        event.setCanceled(true);
     }
 
     @SubscribeEvent
@@ -37,6 +40,10 @@ public class NeoForgeBasic {
     }
 
     private void onServerTick(ServerTickEvent.Post event) {
+    }
+
+    private void onInteract(PlayerInteractEvent event) {
+        event.setCanceled(true);
     }
 
     private static void onRegisterCommands(RegisterCommandsEvent event) {

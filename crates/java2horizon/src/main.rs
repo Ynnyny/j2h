@@ -1,1 +1,4 @@
-fn main() { println!("stub"); }
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    std::process::exit(java2horizon::cli::main(&args));
+}
