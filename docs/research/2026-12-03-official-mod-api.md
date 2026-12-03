@@ -16,6 +16,7 @@ replaces the hook catalog read during Phase 1, which came from a fork that has s
 | --- | --- |
 | `Solenopsisbot/decaf`, `mod-horizon/`, HEAD `a045115` | Public, MIT. A native mod built against the official API and pinned to the Nightly of 2026-11-20. The only public code seen that uses the official API. |
 | `horizon-rust/horizon` | Not readable from the sandbox: the API answers "Not Found" and git asks for credentials. |
+| `rdbtCVS/horizon`, commit `8c40222` | A public mirror, readable. Its HEAD is from 2026-11-30 and has the mod API crates and the modding book. Everything below about the catalog was read from it. |
 | `horizon-rust/horizon-mods` | Not readable: git asks for credentials. |
 | `arismoko/horizon` | The fork read in Phase 1. Its author says development has stopped. |
 | `Solenopsisbot/horizon` | Public, but its HEAD is from 2026-11-01, before the mod API merged. It has the older native-hooks API (`native-hooks.json`, `docs/native-hooks-neoforge.md`), not `mod_api`. |
@@ -94,19 +95,55 @@ Types seen in use: `RegistrationContext`, `BlocksEvent`, `ItemsEvent`, `PackageK
 `Lifecycle`, `NativeError`, `NativeJar`, `BackendRef`, `Host`, `HostSide`, `ServerHost`,
 `PlayerRef`, `EntityRef`, `Hand`, `ItemStack`, and `brigadier::CommandArgument`.
 
+## The hook catalog (verified)
+
+Read from `crates/horizon-mod-vocab/src/hooks/*.rs` of the mirror at `8c40222`. The
+official repository is LGPL-3.0; only the mapping facts were taken: each hook's name,
+side, contract, and the Java event or vanilla method it answers for.
+
+| Fact | Value |
+| --- | --- |
+| Hooks declared | 819 |
+| Side | server 479, client 238, both 102 |
+| Contract | listen 439, cancel 198, collect 118, replace 64 |
+| With a NeoForge counterpart | 802, of which 329 say why there is none |
+| With a Fabric counterpart | 4 |
+| Naming a vanilla method | 75 |
+| Naming something in Java | 549 |
+
+`crates/j2h-core/src/hooks.rs` is generated from this catalog by
+`tools/import_horizon_hooks.py`.
+
+| Java | Official hook |
+| --- | --- |
+| `ServerTickEvent.Pre`, `ServerTickEvent.Post` | `server_tick` |
+| `RegisterCommandsEvent` | `register_commands` |
+| `ClientTickEvents.END_CLIENT_TICK` (Fabric) | `client_tick_post` |
+| `BlockBehaviour.useItemOn` (vanilla) | `use_item_on` |
+| `BreakBlockEvent` | `break_block` |
+
+What the catalog does not declare:
+
+- `BlockEvent.BreakEvent` and `RegisterPayloadHandlersEvent` have no hook.
+- `PlayerInteractEvent` itself has none; its eight inner events do.
+- Only four hooks name a Fabric callback. A Fabric or Quilt event that is not one
+  of them gets no hint until a mapping is written for it.
+
 ## What this changes for j2h
 
 - The 786-hook catalog from Phase 1 described the fork's native-hooks API. The official
   API is `mod_api::Hooks`. The old catalog is obsolete.
-- `RequiredCapability::hook_hints` should carry official hook names. The next piece of
-  work is a table from the Java events and game methods j2h recognizes to the official
-  hooks; it needs the full catalog from an SDK.
+- `RequiredCapability::hook_hints` now carries official hook names, looked up in
+  `hooks.rs`. An event the catalog does not name gets no hint and the feature says so.
+- The remaining mapping work is for Fabric and Quilt events, which the catalog barely
+  covers, and for overridden game methods whose names differ from the vanilla ones.
 - The manifest shape is known, so packaging can be designed against it.
 
 ## Not verified
 
-- The full hook catalog, the complete manifest field list, and what
-  `cargo horizon-mod hooks` prints.
+- The complete manifest field list, and what `cargo horizon-mod hooks` prints.
+- The catalog was read from a mirror. It is current as of 2026-11-30 and may have
+  moved since.
 - The layout of a `.hmod` beyond "a flat zip".
 - Whether an SDK can be fetched from this sandbox. The official repository and the mod
   registry both ask for credentials here.

@@ -36,6 +36,7 @@ dep jars ┘                      ├─ intake ── analysis ── features 
 | `intake` | `LoadedMod`: metadata, class bytes, resource inventory. |
 | `ir` | The `JavaHorizonIR` types, their JSON form, and version checking. |
 | `features` | Builds the IR from intake and analysis. |
+| `hooks` | The official Horizon hook catalog, generated from the target's sources: Java events and vanilla methods to hook names. |
 
 ### `stackty`: what the analyzer knows about a value
 

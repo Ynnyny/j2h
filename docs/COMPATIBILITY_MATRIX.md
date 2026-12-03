@@ -47,8 +47,11 @@ Details and the list of hook names are in
 | Events | passed as `&mut` |
 | Tests | the crate has a `testing` feature with a fake server host |
 
-The hook catalog from Phase 1 described a fork's native hooks and does not apply to this
-API.
+The official hook catalog was read from a public mirror of the repository at commit
+`8c40222` (2026-11-30): 819 hooks, of which 549 name a NeoForge event, a Fabric
+callback or a vanilla method. `crates/j2h-core/src/hooks.rs` holds that table, and a
+feature's `hook_hints` are the official hook names. The catalog from Phase 1 described
+a fork's native hooks and does not apply to this API.
 
 ## Java construct to route
 
@@ -68,9 +71,10 @@ API.
 | Reflection | `reflection` | `gap` | A person. |
 
 A feature's `required_capabilities` says what it needs in the mod's own terms — for
-example `event.blockbreak`, "run code when BlockEvent$BreakEvent fires", Java API
-`net/neoforged/neoforge/event/level/BlockEvent$BreakEvent`, hook hints `BlockEvent.BreakEvent`
-and `BreakEvent`. Matching those hints against a hook catalog is a later stage.
+example `event.servertickevent.post`, "run code when ServerTickEvent$Post fires", Java
+API `net/neoforged/neoforge/event/tick/ServerTickEvent$Post`, hook hint `server_tick`.
+Where the catalog declares no hook, the hints are empty and the feature's evidence says
+so.
 
 ## Ids
 

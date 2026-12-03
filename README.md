@@ -75,6 +75,11 @@ resolve what the mod's own bytecode leaves out, such as the type argument of an
 Every fact carries the evidence it was derived from and a confidence. What the analyzer
 cannot read is recorded as an uncertainty rather than guessed.
 
+Event handlers and overridden methods carry the names of the official Horizon hooks
+that answer for them, looked up in a table generated from the target's hook catalog
+(`tools/import_horizon_hooks.py`). An event the catalog does not cover gets no name and
+is reported as such.
+
 ## Layout
 
 | Path | What it is |

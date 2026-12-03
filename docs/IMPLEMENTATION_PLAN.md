@@ -4,14 +4,14 @@
 
 | Phase | Goal | Status |
 | --- | --- | --- |
-| 0 | Research the target and decide what j2h converts for | target decided; SDK and hook catalog open |
+| 0 | Research the target and decide what j2h converts for | target decided, catalog mapped; SDK open |
 | 1 | Safe intake, loader metadata, bytecode analysis | done |
 | 2 | The IR, the JSON report, the command line with resume and cache | done |
 | 3 | Content: hand off to the porter and check the result | not started |
 | 4 | Behaviour conversion | not started |
 | 5 | Differential evidence and packaging | not started |
 
-Phases 1 and 2 are in the repository with 82 tests: 36 unit tests in `j2h-core`, 22
+Phases 1 and 2 are in the repository with 89 tests: 42 unit tests in `j2h-core`, 23
 fixture tests over seven real mod jars, 13 hostile-archive tests and 11 pipeline tests.
 
 ## Phase 0 — Research and target decision
@@ -24,14 +24,19 @@ fixture tests over seven real mod jars, 13 hostile-archive tests and 11 pipeline
 - **Assets and data**: the target's own porter carries them over. j2h does not copy
   assets or upgrade data files.
 
+- **The hook catalog.** The official catalog was read from a public mirror of the
+  repository (commit `8c40222`, 2026-11-30): 819 hooks, 549 of which name something in
+  Java. `crates/j2h-core/src/hooks.rs` is generated from it, and the IR's hook hints are
+  looked up there. The catalog from Phase 1 is obsolete.
+
 **Still open:**
 
 - **An SDK.** A post-merge SDK exists (the Nightly of 2026-11-20 is pinned by a public
-  mod), but the official repository asks for credentials from this sandbox, so no SDK
-  has been fetched and nothing has been built against one.
-- **The hook catalog.** The 786-hook catalog from Phase 1 described a fork's native
-  hooks and is obsolete. The official API is `mod_api::Hooks`; about two dozen of its
-  hooks are known by name from a public mod. The full list has to come from an SDK.
+  mod), but nothing has been built against one.
+- **Fabric and Quilt events.** The catalog declares a Fabric counterpart for four hooks
+  only. Every other Fabric or Quilt event needs a mapping written by hand.
+- **The porter's interface.** What j2h hands the porter, and what it gets back, is not
+  yet defined.
 
 Done when: an SDK is pinned, and every Java event and game method j2h recognizes is
 mapped to an official hook or listed as having none.
@@ -92,11 +97,12 @@ written reason why it could not be tested.
 
 ## Next steps, in order
 
-1. Get read access to the official repository, or an SDK, and pin it.
-2. Map the Java events and game methods j2h recognizes to official hooks.
-3. Build a corpus of real mods, one per loader and per size class, and measure what the
+1. Get an SDK and pin it.
+2. Write the Fabric and Quilt event mappings the catalog does not declare.
+3. Define the hand-off to the porter.
+4. Build a corpus of real mods, one per loader and per size class, and measure what the
    analyzer reads and what it misses. The fixtures are small and hand-written.
-4. Phase 3, then Phase 4, then Phase 5, each against the corpus.
+5. Phase 3, then Phase 4, then Phase 5, each against the corpus.
 
 ## Risks
 
@@ -104,7 +110,7 @@ written reason why it could not be tested.
 | --- | --- | --- |
 | The target moves | Sunrise is a fork with its own API; Horizon adopts Sunrise's names where both ship a capability | The target is decided: official Horizon. Keep the IR target-neutral so a second target stays possible. |
 | The research fork is dead | The hook catalog from Phase 1 may be wrong | Re-derive it from the SDK. |
-| Prior art | The target's porter already carries assets and data over; a separate project interprets Java jars | Do not duplicate the porter. Reuse it, or replace it deliberately. |
+| Prior art | The target's porter already carries assets and data over; a separate project interprets Java jars | The porter is used by decision. Do not duplicate it. |
 | Licences | Sunrise's code is under PolyForm Shield with additional terms; the dead fork is MIT; upstream Horizon is LGPL-3.0 | Copy no code from any of them without review. j2h is MIT OR Apache-2.0. |
 | Analysis depth | One method's stack, one step back from a call | Measure on real mods; deepen where the corpus shows misses. |
 | Obfuscated mods | Intermediary and SRG names hide what a class is | Document it; consider a remapping step. |

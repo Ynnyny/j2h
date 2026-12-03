@@ -210,7 +210,8 @@ pub struct RequiredCapability {
     pub need: String,
     /// The Java API the mod used for it.
     pub java_api: String,
-    /// A name to look up in the Horizon hook catalog.
+    /// Names to look up in the Horizon hook catalog: the official hook names
+    /// where the catalog declares one, otherwise the Java name.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub hook_hints: Vec<String>,
 }

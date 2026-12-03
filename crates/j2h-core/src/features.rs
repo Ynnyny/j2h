@@ -505,18 +505,25 @@ impl Builder<'_> {
                         class.name
                     )),
                 }
+                let replaced = over
+                    .inherited_from
+                    .clone()
+                    .or_else(|| class.external_super.clone())
+                    .unwrap_or_default();
+                let hints = crate::hooks::hints_for_method(&replaced, &over.name);
+                if hints.is_empty() {
+                    feature.note(format!(
+                        "the Horizon hook catalog declares no hook for {replaced}.{}",
+                        over.name
+                    ));
+                } else {
+                    feature.note(format!("Horizon hooks for {replaced}.{}: {hints:?}", over.name));
+                }
                 feature.required_capabilities.push(RequiredCapability {
                     capability: format!("{}.{}", base.as_str(), over.name),
                     need: format!("replace {} of a {}", over.name, base.as_str()),
-                    java_api: format!(
-                        "{}.{}",
-                        over.inherited_from
-                            .clone()
-                            .or_else(|| class.external_super.clone())
-                            .unwrap_or_default(),
-                        over.name
-                    ),
-                    hook_hints: vec![over.name.clone()],
+                    java_api: format!("{replaced}.{}", over.name),
+                    hook_hints: hints,
                 });
                 for owner in owned {
                     feature.depends_on(owner);
@@ -577,14 +584,33 @@ impl Builder<'_> {
                 feature.note("cancels the event or replaces its result");
             }
             let simple = simple_name(&event.event).replace('$', ".");
+            let hints = crate::hooks::hints_for_event(&event.event);
+            if hints.is_empty() {
+                let family: Vec<&str> = crate::hooks::for_event_family(&simple)
+                    .iter()
+                    .map(|h| h.name)
+                    .collect();
+                if family.is_empty() {
+                    feature.note(format!(
+                        "the Horizon hook catalog declares no hook for {simple}"
+                    ));
+                } else {
+                    feature.note(format!(
+                        "the Horizon hook catalog declares no hook for {simple} itself; its inner events map to {family:?}"
+                    ));
+                }
+            } else {
+                let detail: Vec<String> = crate::hooks::for_event(&simple)
+                    .iter()
+                    .map(|h| format!("{} ({}, {})", h.name, h.side, h.contract))
+                    .collect();
+                feature.note(format!("Horizon hooks for {simple}: {}", detail.join(", ")));
+            }
             feature.required_capabilities.push(RequiredCapability {
                 capability: format!("event.{}", simple.to_ascii_lowercase()),
                 need: format!("run code when {} fires", dotted_name(&event.event)),
                 java_api: event.event.clone(),
-                hook_hints: vec![
-                    simple.clone(),
-                    simple.rsplit('.').next().unwrap_or(&simple).to_owned(),
-                ],
+                hook_hints: hints,
             });
             self.features.insert(id.clone(), feature);
             self.link_class(&listener_class, &id);

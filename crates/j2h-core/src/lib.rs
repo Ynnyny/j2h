@@ -8,11 +8,13 @@
 //! - [`intake`]: one pass over a jar into metadata, classes and resources.
 //! - [`ir`]: `JavaHorizonIR`, the versioned description of a mod.
 //! - [`features`]: building the IR from intake and analysis.
+//! - [`hooks`]: the official Horizon hook catalog, as far as it maps to Java.
 
 pub mod analysis;
 pub mod archive;
 pub mod classfile;
 pub mod features;
+pub mod hooks;
 pub mod intake;
 pub mod ir;
 pub mod metadata;

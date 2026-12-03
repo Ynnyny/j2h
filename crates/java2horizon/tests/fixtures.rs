@@ -743,6 +743,44 @@ fn neoforge_basic_ir_marks_cancelling_handlers() {
 }
 
 #[test]
+fn event_handlers_carry_the_official_hook_names() {
+    let neoforge = ir("neoforge-basic.jar");
+    let handler = |event: &str| {
+        let id = format!(
+            "event_handler:{event}/com/example/neoforge_basic/NeoForgeBasic."
+        );
+        neoforge
+            .features
+            .iter()
+            .find(|f| f.id.starts_with(&id))
+            .unwrap_or_else(|| panic!("no handler for {event}"))
+            .clone()
+    };
+    // The catalog declares one hook for both tick phases.
+    let tick = handler("net/neoforged/neoforge/event/tick/ServerTickEvent$Post");
+    assert_eq!(tick.required_capabilities[0].hook_hints, ["server_tick"]);
+    let commands = handler("net/neoforged/neoforge/event/RegisterCommandsEvent");
+    assert_eq!(commands.required_capabilities[0].hook_hints, ["register_commands"]);
+    // The catalog declares none for the older break event or for payload
+    // handler registration; the analyzer says so instead of guessing.
+    let break_event = handler("net/neoforged/neoforge/event/level/BlockEvent$BreakEvent");
+    assert!(break_event.required_capabilities[0].hook_hints.is_empty());
+    assert!(break_event
+        .evidence
+        .iter()
+        .any(|e| e.contains("declares no hook for BlockEvent.BreakEvent")));
+    let payloads = handler("net/neoforged/neoforge/network/event/RegisterPayloadHandlersEvent");
+    assert!(payloads.required_capabilities[0].hook_hints.is_empty());
+
+    // Fabric's end-of-tick callback is one of the four the catalog names.
+    let fabric = ir("fabric-basic.jar");
+    let client_tick = fabric
+        .feature("event_handler:net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents$EndTick/com/example/fabric_basic/ExampleClient.onEndTick")
+        .expect("client tick handler");
+    assert_eq!(client_tick.required_capabilities[0].hook_hints, ["client_tick_post"]);
+}
+
+#[test]
 fn reports_serialize_as_json() {
     for name in ALL_FIXTURES {
         let (loaded, analysis) = analyze(name);
