@@ -18,6 +18,7 @@ replaces the hook catalog read during Phase 1, which came from a fork that has s
 | `horizon-rust/horizon` | Not readable from the sandbox: the API answers "Not Found" and git asks for credentials. |
 | `rdbtCVS/horizon`, commit `8c40222` | A public mirror, readable. Its HEAD is from 2026-11-30 and has the mod API crates and the modding book. Everything below about the catalog was read from it. |
 | `horizon-rust/horizon-mods` | Not readable: git asks for credentials. |
+| `rdbtCVS/horizon-mods` | A public mirror of the mod registry, readable. It has releases of official mods (`salvage-1.0.0`, `modmenu-1.1.2`, …). Not read yet. |
 | `arismoko/horizon` | The fork read in Phase 1. Its author says development has stopped. |
 | `Solenopsisbot/horizon` | Public, but its HEAD is from 2026-11-01, before the mod API merged. It has the older native-hooks API (`native-hooks.json`, `docs/native-hooks-neoforge.md`), not `mod_api`. |
 
@@ -53,6 +54,8 @@ yet and has to declare `["registries"]`.
 - An SDK is published as a release `sdk-<commit>`, one per Nightly. A mod can only pin a
   build that has one; `cargo horizon-mod update` moves the pin. The mod read here is
   pinned to the Nightly of 2026-11-20, so a post-merge SDK exists.
+- No SDK could be fetched from this sandbox, and `horizon-mod-api` was built from the
+  mirror instead. See [the porter hand-off note](2026-12-03-porter-handoff.md).
 - The crate has a `testing` feature with an in-process fake server host.
 
 ## Hooks seen (verified names, partial list)
@@ -124,19 +127,25 @@ side, contract, and the Java event or vanilla method it answers for.
 
 What the catalog does not declare:
 
-- `BlockEvent.BreakEvent` and `RegisterPayloadHandlersEvent` have no hook.
+- `BlockEvent.BreakEvent` has no hook under that name. The porter's table renames it to
+  `BreakBlockEvent`, and j2h follows that table. `RegisterPayloadHandlersEvent` has no
+  hook.
 - `PlayerInteractEvent` itself has none; its eight inner events do.
-- Only four hooks name a Fabric callback. A Fabric or Quilt event that is not one
-  of them gets no hint until a mapping is written for it.
+- Only four hooks name a Fabric callback. Every other Fabric or Quilt callback is
+  mapped by hand in `crates/j2h-core/src/loader_events.rs` (162 entries, checked against
+  the Fabric API at `93c2466`), or listed as having no hook in the
+  [compatibility matrix](../COMPATIBILITY_MATRIX.md).
 
 ## What this changes for j2h
 
 - The 786-hook catalog from Phase 1 described the fork's native-hooks API. The official
   API is `mod_api::Hooks`. The old catalog is obsolete.
-- `RequiredCapability::hook_hints` now carries official hook names, looked up in
-  `hooks.rs`. An event the catalog does not name gets no hint and the feature says so.
-- The remaining mapping work is for Fabric and Quilt events, which the catalog barely
-  covers, and for overridden game methods whose names differ from the vanilla ones.
+- `RequiredCapability::hook_hints` (IR version 2) is a list of hints, each with the hook
+  name, where the name came from (`official-catalog` or `hand-written`) and what the
+  mapping rests on. Official hints are looked up in `hooks.rs`, hand-written ones in
+  `loader_events.rs`. An event neither names gets no hint and the feature says so.
+- The porter was built and run on the seven fixtures. What it writes, and the hand-off,
+  are in [the porter hand-off note](2026-12-03-porter-handoff.md).
 - The manifest shape is known, so packaging can be designed against it.
 
 ## Not verified
@@ -145,5 +154,5 @@ What the catalog does not declare:
 - The catalog was read from a mirror. It is current as of 2026-11-30 and may have
   moved since.
 - The layout of a `.hmod` beyond "a flat zip".
-- Whether an SDK can be fetched from this sandbox. The official repository and the mod
-  registry both ask for credentials here.
+- An SDK. The official repository answers 404 for its releases and the mirror publishes
+  none, so nothing has been compiled against a pinned SDK.

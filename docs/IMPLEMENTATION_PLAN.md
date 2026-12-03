@@ -4,14 +4,14 @@
 
 | Phase | Goal | Status |
 | --- | --- | --- |
-| 0 | Research the target and decide what j2h converts for | target decided, catalog mapped; SDK open |
+| 0 | Research the target and decide what j2h converts for | done, except that no SDK could be fetched |
 | 1 | Safe intake, loader metadata, bytecode analysis | done |
 | 2 | The IR, the JSON report, the command line with resume and cache | done |
 | 3 | Content: hand off to the porter and check the result | not started |
 | 4 | Behaviour conversion | not started |
 | 5 | Differential evidence and packaging | not started |
 
-Phases 1 and 2 are in the repository with 89 tests: 42 unit tests in `j2h-core`, 23
+Phases 1 and 2 are in the repository with 105 tests: 57 unit tests in `j2h-core`, 24
 fixture tests over seven real mod jars, 13 hostile-archive tests and 11 pipeline tests.
 
 ## Phase 0 — Research and target decision
@@ -26,20 +26,27 @@ fixture tests over seven real mod jars, 13 hostile-archive tests and 11 pipeline
 
 - **The hook catalog.** The official catalog was read from a public mirror of the
   repository (commit `8c40222`, 2026-11-30): 819 hooks, 549 of which name something in
-  Java. `crates/j2h-core/src/hooks.rs` is generated from it, and the IR's hook hints are
-  looked up there. The catalog from Phase 1 is obsolete.
+  Java. `crates/j2h-core/src/hooks.rs` is generated from it, and the IR's official hook
+  hints are looked up there. The catalog from Phase 1 is obsolete.
+- **Fabric, Quilt and renamed NeoForge events.** The catalog declares a Fabric
+  counterpart for four hooks only. `crates/j2h-core/src/loader_events.rs` holds the
+  hand-written mappings for the other 162 Fabric callbacks, checked against the Fabric
+  API at `93c2466`, and the porter's 18 renames of NeoForge events changed after 1.21.1.
+  The IR marks each hint as `official-catalog` or `hand-written`.
+- **The porter.** `horizon-port-pack` and `horizon-mod-api` were built from the mirror,
+  and the porter was run on the seven fixtures. What j2h hands it and checks is in
+  [the porter hand-off note](research/2026-12-03-porter-handoff.md).
 
 **Still open:**
 
 - **An SDK.** A post-merge SDK exists (the Nightly of 2026-11-20 is pinned by a public
-  mod), but nothing has been built against one.
-- **Fabric and Quilt events.** The catalog declares a Fabric counterpart for four hooks
-  only. Every other Fabric or Quilt event needs a mapping written by hand.
-- **The porter's interface.** What j2h hands the porter, and what it gets back, is not
-  yet defined.
+  mod), but it is published on a repository that answers 404 here, and the mirror has
+  none. It needs a base URL or a token from the owner. Nothing has been built against
+  one.
 
 Done when: an SDK is pinned, and every Java event and game method j2h recognizes is
-mapped to an official hook or listed as having none.
+mapped to an official hook or listed as having none. The mapping is done; the SDK is
+not.
 
 ## Phase 1 — Intake and analysis (done)
 
@@ -51,7 +58,7 @@ mapped to an official hook or listed as having none.
 
 ## Phase 2 — IR, report, command line (done)
 
-- `JavaHorizonIR` version 1: features with sources, dependencies, inputs, outputs, state
+- `JavaHorizonIR` version 2: features with sources, dependencies, inputs, outputs, state
   changes, side effects, a proposed route, required capabilities, evidence and
   confidence.
 - `java2horizon inspect` for a readable summary, `java2horizon analyze` for
@@ -64,11 +71,13 @@ mapped to an official hook or listed as having none.
 The porter carries assets and data over and upgrades them. j2h's part is to say what
 should be there and to check that it is:
 
-- Give the porter the list of content features, with their ids and namespaces.
-- Check the result against the IR: every content feature is present, every id kept, every
-  reference between data files intact.
+- Run `horizon-port-pack check <jar> <out>` on the mod, and read `carry/` and
+  `carry-report.json`.
+- Check the result against the IR: every content feature is present in `carry/` under its
+  id, or named in `carry-report.json` with the reason it was left out.
 - For content that only exists in code (a block registered with properties but no
   blockstate file), record what the porter cannot produce.
+- For NeoForge events, compare the IR's hints with the porter's `events` answer.
 
 Done when: the content-only fixture goes through the porter and all 29 features are
 found in the result, with the differences reported per feature.
@@ -78,6 +87,8 @@ found in the result, with the differences reported per feature.
 Turn `hooks` features into code.
 
 - Match each feature's required capabilities against the pinned SDK's hook catalog.
+- Map the overridden game methods the catalog names only through an event (`Item.use` is
+  `use_item` by way of `PlayerInteractEvent.RightClickItem`) in the hand-written table.
 - Generate the mod crate: one `impl Hooks`, the handlers, the state they keep.
 - For every handler with no matching hook, record a gap with what it needed. Never
   silently drop behaviour.
@@ -97,12 +108,13 @@ written reason why it could not be tested.
 
 ## Next steps, in order
 
-1. Get an SDK and pin it.
-2. Write the Fabric and Quilt event mappings the catalog does not declare.
-3. Define the hand-off to the porter.
+1. Get an SDK and pin it. It needs the owner: a base URL or a token.
+2. Phase 3: check the porter's result against the IR.
+3. Read official mods from the public mirror of the mod registry, for real `impl Hooks`
+   code to generate against.
 4. Build a corpus of real mods, one per loader and per size class, and measure what the
    analyzer reads and what it misses. The fixtures are small and hand-written.
-5. Phase 3, then Phase 4, then Phase 5, each against the corpus.
+5. Phase 4, then Phase 5, each against the corpus.
 
 ## Risks
 

@@ -127,8 +127,7 @@ pub const CATALOG_HOOKS: usize = {total};
 pub const HOOKS: &[Hook] = &[
 '''
 
-FOOTER = '''];
-
+FOOTER = '''
 /// The hooks declared for a NeoForge event, by its simple name with inner
 /// classes joined by `.` (`BlockEvent.BreakEvent`).
 pub fn for_event(event: &str) -> Vec<&'static Hook> {
@@ -170,23 +169,24 @@ fn upper_snake(name: &str) -> String {
 /// simple name and the inner callback class when it has one
 /// (`ClientTickEvents`, `EndTick`). The catalog names the constant
 /// (`ClientTickEvents.END_CLIENT_TICK`); the inner class picks the constant
-/// that contains its first word.
+/// whose words hold every word of the inner class, so `EndTick` gives
+/// `END_CLIENT_TICK` and `StartLevelTick` gives nothing rather than
+/// `START_CLIENT_TICK`.
 pub fn for_fabric(interface: &str, inner: Option<&str>) -> Vec<&'static Hook> {
     let prefix = format!("{interface}.");
     let all: Vec<&Hook> = HOOKS.iter().filter(|h| h.fabric.starts_with(&prefix)).collect();
     let Some(inner) = inner else {
         return all;
     };
-    if all.len() < 2 {
-        return all;
-    }
-    let word = upper_snake(inner).split('_').next().unwrap_or_default().to_owned();
-    let picked: Vec<&Hook> = all.iter().copied().filter(|h| h.fabric.contains(&word)).collect();
-    if picked.len() == 1 {
-        picked
-    } else {
-        all
-    }
+    let words: Vec<String> = upper_snake(inner).split('_').map(str::to_owned).collect();
+    all.iter()
+        .copied()
+        .filter(|h| {
+            let constant = h.fabric.rsplit('.').next().unwrap_or_default();
+            let have: Vec<&str> = constant.split('_').collect();
+            words.iter().all(|w| have.contains(&w.as_str()))
+        })
+        .collect()
 }
 
 fn names(hooks: Vec<&'static Hook>) -> Vec<String> {
@@ -229,6 +229,8 @@ mod tests {
     #[test]
     fn the_catalog_is_whole() {
         assert_eq!(CATALOG_HOOKS, 819);
+        assert_eq!(HOOK_NAMES.len(), CATALOG_HOOKS);
+        assert!(HOOK_NAMES.windows(2).all(|w| w[0] < w[1]), "HOOK_NAMES is sorted and unique");
         assert!(HOOKS.len() > 500, "{}", HOOKS.len());
         for h in HOOKS {
             assert!(!h.name.is_empty());
@@ -275,6 +277,10 @@ mod tests {
             ["server_stopping"]
         );
         assert!(for_fabric("CommandRegistrationCallback", None).is_empty());
+        // The catalog declares no constant for the level ticks: no hint from
+        // the catalog, rather than the client tick it shares a word with.
+        assert!(for_fabric("ClientTickEvents", Some("StartLevelTick")).is_empty());
+        assert!(for_fabric("ClientTickEvents", Some("EndLevelTick")).is_empty());
     }
 
     #[test]
@@ -336,6 +342,16 @@ def main():
                 events, rust_str(h['fabric']), rust_str(h['vanilla']), rust_str(h['scope']),
             )
         )
+    names = sorted({h['name'] for h in hooks})
+    lines.append('];\n\n')
+    lines.append(
+        '/// Every hook name the catalog declares, sorted: the {total} hooks, with\n'
+        '/// and without a Java anchor. A hand-written mapping is checked against\n'
+        '/// this list.\npub const HOOK_NAMES: &[&str] = &[\n'.format(total=len(hooks))
+    )
+    for name in names:
+        lines.append(f'    {rust_str(name)},\n')
+    lines.append('];\n')
     lines.append(FOOTER)
     Path(args.out).write_text(''.join(lines), encoding='utf-8')
 

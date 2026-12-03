@@ -37,6 +37,7 @@ dep jars ┘                      ├─ intake ── analysis ── features 
 | `ir` | The `JavaHorizonIR` types, their JSON form, and version checking. |
 | `features` | Builds the IR from intake and analysis. |
 | `hooks` | The official Horizon hook catalog, generated from the target's sources: Java events and vanilla methods to hook names. |
+| `loader_events` | Hand-written mappings for the loader events the catalog does not declare: Fabric and Quilt callbacks, and NeoForge events renamed after 1.21.1. |
 
 ### `stackty`: what the analyzer knows about a value
 
@@ -82,7 +83,7 @@ from JSON has to call it before the IR builder uses the analysis.
 ## The IR
 
 `JavaHorizonIr` is the contract between the analysis half and the conversion half. It is
-versioned (`ir_version`, currently 1); `from_json` refuses a version it does not know.
+versioned (`ir_version`, currently 2); `from_json` refuses a version it does not know.
 
 Each `Feature` is one thing the mod adds or does:
 
@@ -96,7 +97,7 @@ Each `Feature` is one thing the mod adds or does:
 | `state_mutations`, `side_effects`, `events` | What it changes, calls and listens for. |
 | `side` | Client, server, both or unknown. |
 | `proposed_route` | `content`, `hooks`, `native` or `gap`. |
-| `required_capabilities` | What it needs the target to be able to do, with the Java API it used and names to look up in a hook catalog. |
+| `required_capabilities` | What it needs the target to be able to do, with the Java API it used and hook hints: a hook name, whether the name came from the official catalog or a hand-written table, and what the mapping rests on. |
 | `conversion`, `tests` | Progress of the conversion and of its tests. `pending` and `not_run` until a later stage changes them. |
 | `confidence`, `evidence` | How sure the analyzer is, and why it believes it. |
 

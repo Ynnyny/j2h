@@ -16,7 +16,10 @@ use crate::metadata::Side;
 
 /// The version of the IR this crate reads and writes. A consumer that does
 /// not know the version must refuse the file.
-pub const IR_VERSION: u32 = 1;
+///
+/// Version 2 made `RequiredCapability::hook_hints` a list of hints that each
+/// say where the hook name came from.
+pub const IR_VERSION: u32 = 2;
 
 /// The six kinds of thing a mod can contain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -197,11 +200,63 @@ impl Route {
     }
 }
 
+/// Where a hook hint comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HookHintOrigin {
+    /// The official Horizon hook catalog declares this hook for the Java
+    /// event, callback or vanilla method the mod used.
+    OfficialCatalog,
+    /// Written by hand in `loader_events.rs`: the catalog declares no
+    /// counterpart for the loader callback the mod used.
+    HandWritten,
+}
+
+impl HookHintOrigin {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::OfficialCatalog => "official-catalog",
+            Self::HandWritten => "hand-written",
+        }
+    }
+}
+
+/// A Horizon hook to look at for a capability, and where the name came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HookHint {
+    /// The method name in `impl Hooks`.
+    pub hook: String,
+    pub origin: HookHintOrigin,
+    /// What the mapping rests on: the NeoForge event the catalog declares
+    /// for the hook, `vanilla:<method>`, or empty when the catalog declares
+    /// no Java counterpart and the hook is known by its name alone.
+    #[serde(skip_serializing_if = "String::is_empty", default)]
+    pub via: String,
+}
+
+impl HookHint {
+    pub fn official(hook: impl Into<String>, via: impl Into<String>) -> Self {
+        Self {
+            hook: hook.into(),
+            origin: HookHintOrigin::OfficialCatalog,
+            via: via.into(),
+        }
+    }
+
+    pub fn hand_written(hook: impl Into<String>, via: impl Into<String>) -> Self {
+        Self {
+            hook: hook.into(),
+            origin: HookHintOrigin::HandWritten,
+            via: via.into(),
+        }
+    }
+}
+
 /// Something a feature needs Horizon to be able to do.
 ///
-/// This names a capability, not an API symbol. The symbol is found with
-/// `cargo horizon-mod hooks` against the pinned build, and until that has
-/// been run the feature stays `Pending`.
+/// This names a capability, not an API symbol. The symbol is found in the
+/// pinned build's SDK, and until the conversion stage has looked the feature
+/// stays `Pending`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequiredCapability {
     /// A stable name for the capability (`block.use`, `event.block_break`).
@@ -210,10 +265,10 @@ pub struct RequiredCapability {
     pub need: String,
     /// The Java API the mod used for it.
     pub java_api: String,
-    /// Names to look up in the Horizon hook catalog: the official hook names
-    /// where the catalog declares one, otherwise the Java name.
+    /// The Horizon hooks to look at, each with where its name came from.
+    /// Empty when nothing is known: a hint is never a guess.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
-    pub hook_hints: Vec<String>,
+    pub hook_hints: Vec<HookHint>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

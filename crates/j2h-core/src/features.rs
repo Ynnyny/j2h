@@ -510,14 +510,18 @@ impl Builder<'_> {
                     .clone()
                     .or_else(|| class.external_super.clone())
                     .unwrap_or_default();
-                let hints = crate::hooks::hints_for_method(&replaced, &over.name);
+                let hints = crate::loader_events::hints_for_method(&replaced, &over.name);
                 if hints.is_empty() {
                     feature.note(format!(
                         "the Horizon hook catalog declares no hook for {replaced}.{}",
                         over.name
                     ));
                 } else {
-                    feature.note(format!("Horizon hooks for {replaced}.{}: {hints:?}", over.name));
+                    let names: Vec<&str> = hints.iter().map(|h| h.hook.as_str()).collect();
+                    feature.note(format!(
+                        "Horizon hooks for {replaced}.{}: {names:?} (official catalog)",
+                        over.name
+                    ));
                 }
                 feature.required_capabilities.push(RequiredCapability {
                     capability: format!("{}.{}", base.as_str(), over.name),
@@ -584,8 +588,12 @@ impl Builder<'_> {
                 feature.note("cancels the event or replaces its result");
             }
             let simple = simple_name(&event.event).replace('$', ".");
-            let hints = crate::hooks::hints_for_event(&event.event);
-            if hints.is_empty() {
+            let hints = crate::loader_events::hints_for_event(&event.event);
+            let official: Vec<&crate::ir::HookHint> = hints
+                .iter()
+                .filter(|h| h.origin == crate::ir::HookHintOrigin::OfficialCatalog)
+                .collect();
+            if official.is_empty() {
                 let family: Vec<&str> = crate::hooks::for_event_family(&simple)
                     .iter()
                     .map(|h| h.name)
@@ -600,11 +608,20 @@ impl Builder<'_> {
                     ));
                 }
             } else {
-                let detail: Vec<String> = crate::hooks::for_event(&simple)
+                let detail: Vec<String> = official
                     .iter()
-                    .map(|h| format!("{} ({}, {})", h.name, h.side, h.contract))
+                    .map(|h| match crate::hooks::HOOKS.iter().find(|x| x.name == h.hook) {
+                        Some(x) => format!("{} ({}, {})", x.name, x.side, x.contract),
+                        None => h.hook.clone(),
+                    })
                     .collect();
                 feature.note(format!("Horizon hooks for {simple}: {}", detail.join(", ")));
+            }
+            for line in crate::loader_events::explain(&event.event) {
+                feature.note(line);
+            }
+            if hints.is_empty() && crate::loader_events::parse(&event.event).is_some() {
+                feature.note(format!("no hand-written mapping exists for {simple} either"));
             }
             feature.required_capabilities.push(RequiredCapability {
                 capability: format!("event.{}", simple.to_ascii_lowercase()),
@@ -689,12 +706,10 @@ impl Builder<'_> {
                             }
                         ),
                         java_api: target.clone(),
-                        hook_hints: handler
-                            .target_methods
-                            .iter()
-                            .cloned()
-                            .chain(handler.at.iter().filter(|a| a.contains(';')).cloned())
-                            .collect(),
+                        // A mixin changes what a game class does for every
+                        // object of it; a hook is asked for the mod's own.
+                        // The target methods are Java names, not hooks.
+                        hook_hints: Vec::new(),
                     });
                 }
                 self.features.insert(id.clone(), feature);
@@ -826,7 +841,7 @@ impl Builder<'_> {
                             capability: format!("{label}.{}", simple_name(&u.api)),
                             need: u.detail.clone(),
                             java_api: u.api.clone(),
-                            hook_hints: vec![simple_name(&u.api).to_owned()],
+                            hook_hints: Vec::new(),
                         });
                     }
                 }

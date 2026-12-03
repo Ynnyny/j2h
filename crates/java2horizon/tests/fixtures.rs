@@ -744,6 +744,15 @@ fn neoforge_basic_ir_marks_cancelling_handlers() {
 
 #[test]
 fn event_handlers_carry_the_official_hook_names() {
+    use j2h_core::ir::HookHintOrigin;
+    let hints = |f: &j2h_core::ir::Feature| -> Vec<(String, HookHintOrigin)> {
+        f.required_capabilities[0]
+            .hook_hints
+            .iter()
+            .map(|h| (h.hook.clone(), h.origin))
+            .collect()
+    };
+    let official = |name: &str| (name.to_owned(), HookHintOrigin::OfficialCatalog);
     let neoforge = ir("neoforge-basic.jar");
     let handler = |event: &str| {
         let id = format!(
@@ -758,17 +767,20 @@ fn event_handlers_carry_the_official_hook_names() {
     };
     // The catalog declares one hook for both tick phases.
     let tick = handler("net/neoforged/neoforge/event/tick/ServerTickEvent$Post");
-    assert_eq!(tick.required_capabilities[0].hook_hints, ["server_tick"]);
+    assert_eq!(hints(&tick), [official("server_tick")]);
+    assert_eq!(tick.required_capabilities[0].hook_hints[0].via, "ServerTickEvent.Post");
     let commands = handler("net/neoforged/neoforge/event/RegisterCommandsEvent");
-    assert_eq!(commands.required_capabilities[0].hook_hints, ["register_commands"]);
-    // The catalog declares none for the older break event or for payload
-    // handler registration; the analyzer says so instead of guessing.
+    assert_eq!(hints(&commands), [official("register_commands")]);
+    // The catalog declares no hook for the older break event. The porter's
+    // rename table does: it is BreakBlockEvent since NeoForge 26.1, and the
+    // hint says it is hand-written. Payload handler registration is named by
+    // neither, and the analyzer says so instead of guessing.
     let break_event = handler("net/neoforged/neoforge/event/level/BlockEvent$BreakEvent");
-    assert!(break_event.required_capabilities[0].hook_hints.is_empty());
-    assert!(break_event
-        .evidence
-        .iter()
-        .any(|e| e.contains("declares no hook for BlockEvent.BreakEvent")));
+    assert_eq!(hints(&break_event), [("break_block".to_owned(), HookHintOrigin::HandWritten)]);
+    assert_eq!(break_event.required_capabilities[0].hook_hints[0].via, "BreakBlockEvent");
+    assert!(break_event.evidence.iter().any(|e| e.contains(
+        "hand-written rename (the porter's table, crates/horizon-port-pack/src/events.rs): BlockEvent.BreakEvent is BreakBlockEvent since NeoForge 26.1 -> break_block"
+    )));
     let payloads = handler("net/neoforged/neoforge/network/event/RegisterPayloadHandlersEvent");
     assert!(payloads.required_capabilities[0].hook_hints.is_empty());
 
@@ -777,7 +789,57 @@ fn event_handlers_carry_the_official_hook_names() {
     let client_tick = fabric
         .feature("event_handler:net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientTickEvents$EndTick/com/example/fabric_basic/ExampleClient.onEndTick")
         .expect("client tick handler");
-    assert_eq!(client_tick.required_capabilities[0].hook_hints, ["client_tick_post"]);
+    assert_eq!(hints(client_tick), [official("client_tick_post")]);
+    assert_eq!(
+        client_tick.required_capabilities[0].hook_hints[0].via,
+        "ClientTickEvents.END_CLIENT_TICK"
+    );
+}
+
+#[test]
+fn callbacks_the_catalog_omits_get_a_hand_written_hint() {
+    use j2h_core::ir::HookHintOrigin;
+    let fabric = ir("fabric-basic.jar");
+    let commands = fabric
+        .features
+        .iter()
+        .find(|f| {
+            f.id.starts_with(
+                "event_handler:net/fabricmc/fabric/api/command/v2/CommandRegistrationCallback/",
+            )
+        })
+        .expect("command registration handler");
+    let hint = &commands.required_capabilities[0].hook_hints[0];
+    assert_eq!(hint.hook, "register_commands");
+    assert_eq!(hint.origin, HookHintOrigin::HandWritten);
+    assert_eq!(hint.via, "RegisterCommandsEvent");
+    assert!(commands.evidence.iter().any(|e| e.contains(
+        "hand-written mapping (the catalog declares no Fabric counterpart): CommandRegistrationCallback.EVENT -> register_commands, exact"
+    )));
+
+    // A Quilt class is matched by its names alone, and the evidence says so.
+    let quilt = ir("quilt-basic.jar");
+    let commands = quilt
+        .feature("event_handler:org/quiltmc/qsl/command/api/CommandRegistrationCallback/com/example/quilt_basic/QuiltedMod.lambda$onInitialize$1")
+        .expect("quilt command registration handler");
+    let hint = &commands.required_capabilities[0].hook_hints[0];
+    assert_eq!(hint.hook, "register_commands");
+    assert_eq!(hint.origin, HookHintOrigin::HandWritten);
+    assert!(commands
+        .evidence
+        .iter()
+        .any(|e| e.contains("matched by its names alone")));
+
+    // The stub's listener interface has a name no mapping was written for:
+    // no hint, and no guess.
+    let tick = quilt
+        .feature("event_handler:org/quiltmc/qsl/lifecycle/api/event/ServerTickEvents$End/com/example/quilt_basic/QuiltedMod.lambda$onInitialize$0")
+        .expect("quilt server tick handler");
+    assert!(tick.required_capabilities[0].hook_hints.is_empty());
+    assert!(tick
+        .evidence
+        .iter()
+        .any(|e| e.contains("no hand-written mapping exists for ServerTickEvents.End either")));
 }
 
 #[test]

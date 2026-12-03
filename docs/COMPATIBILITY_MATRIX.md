@@ -73,8 +73,60 @@ a fork's native hooks and does not apply to this API.
 A feature's `required_capabilities` says what it needs in the mod's own terms — for
 example `event.servertickevent.post`, "run code when ServerTickEvent$Post fires", Java
 API `net/neoforged/neoforge/event/tick/ServerTickEvent$Post`, hook hint `server_tick`.
-Where the catalog declares no hook, the hints are empty and the feature's evidence says
-so.
+Where neither the catalog nor the hand-written tables declare a hook, the hints are
+empty and the feature's evidence says so.
+
+## Hook hints
+
+Since IR version 2, `hook_hints` is a list of `{ hook, origin, via }`. `origin` is
+`official-catalog` or `hand-written`; `via` is the NeoForge event, the
+`vanilla:<method>` or the renamed event the mapping rests on. A hint is never a guess:
+an empty list is left out of the JSON, and the feature's evidence says why.
+
+| Source | What it covers |
+| --- | --- |
+| `hooks.rs` (generated) | The official catalog: 819 hook names, 549 of which name a NeoForge event, a Fabric constant or a vanilla method. |
+| `loader_events.rs` (hand-written) | 162 Fabric callbacks the catalog does not declare, and 18 NeoForge events renamed after 1.21.1 (the porter's table). |
+
+The Fabric table was read from the Fabric API at `93c2466` (API 0.168.1 for Minecraft
+26.4-rc-1); `docs/research/fabric-api-93c2466-events.txt` is the extract a test checks
+it against. Each entry says how well it fits: `exact` is the same moment for the same
+objects, `close` is the same moment with a difference the entry names — the hook is
+asked for the mod's own objects only, on one side only, or answers with more or less
+than the callback.
+
+Quilt's standard libraries could not be read, so a Quilt class is matched by its simple
+names alone and its evidence says so. A Quilt mod that uses the Fabric API through
+Quilt's port of it is read as Fabric.
+
+Fabric callbacks with no Horizon hook, as of that catalog: `AdvancementEvents` (all
+three), `EntityElytraEvents` (both), `EntitySleepEvents.ALLOW_BED`,
+`MODIFY_SLEEPING_DIRECTION` and `SET_BED_OCCUPATION_STATE`,
+`ServerEntityLevelChangeEvents.AFTER_ENTITY_CHANGE_LEVEL`,
+`ServerChunkEvents.FULL_CHUNK_STATUS_CHANGE`, `ServerLifecycleEvents.START_DATA_PACK_RELOAD`
+and `END_DATA_PACK_RELOAD`, `PlayerBlockBreakEvents.CANCELED`,
+`ClientPlayerBlockBreakEvents.AFTER`, `EnchantmentEvents` (all three),
+`DimensionEvents.MODIFY_ATTRIBUTES`, `BlockTransformerEvents.MODIFY`, `PermissionEvents`
+(both), `ClientLifecycleEvents.CLIENT_STARTED`, `ClientEntityEvents` (both), the nine
+title and subtitle events of `ClientReceiveMessageEvents`, the `INIT` events of the
+play connections, the configuration and login connection events, the four channel
+events, the three registry callbacks, `FabricDefaultAttributeRegistry.MODIFY`,
+`ParticleRenderEvents.ALLOW_TERRAIN_PARTICLE_TINT`,
+`LivingEntityFeatureRenderEvents.ALLOW_CAPE_RENDER`, `InvalidateRenderStateCallback`,
+`LootTableEvents.ALL_LOADED`, `ClientHotbarScrollEvents.AFTER`, and
+`ScreenEvents.beforeTick` and `afterTick`.
+
+## Hand-off to the porter
+
+The porter carries assets and data over; j2h says what should be there and checks the
+result. Details and the porter's own output on the fixtures are in
+[the porter hand-off note](research/2026-12-03-porter-handoff.md).
+
+| Step | Who | What |
+| --- | --- | --- |
+| 1 | j2h `analyze` | `ir.json`, with hook hints for every event handler and overridden method. |
+| 2 | porter `check <jar> <out>` | `check.json`, `carry/` and `carry-report.json`. |
+| 3 | j2h (Phase 3) | Each content feature against the `carry/` tree and `carry-report.json`; each NeoForge event's hints against the porter's `events` answer. |
 
 ## Ids
 

@@ -9,12 +9,15 @@
 //! - [`ir`]: `JavaHorizonIR`, the versioned description of a mod.
 //! - [`features`]: building the IR from intake and analysis.
 //! - [`hooks`]: the official Horizon hook catalog, as far as it maps to Java.
+//! - [`loader_events`]: hand-written mappings for the Fabric and Quilt callbacks
+//!   the catalog does not declare.
 
 pub mod analysis;
 pub mod archive;
 pub mod classfile;
 pub mod features;
 pub mod hooks;
+pub mod loader_events;
 pub mod intake;
 pub mod ir;
 pub mod metadata;
