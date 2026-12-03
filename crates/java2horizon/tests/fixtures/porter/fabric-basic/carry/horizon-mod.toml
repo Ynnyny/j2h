@@ -1,0 +1,8 @@
+# Carried over from fabric-basic.jar by horizon-port-pack, for local use only.
+# Licence: MIT
+id = "fabric_basic"
+name = "Fabric Basic"
+version = "1.2.0"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]

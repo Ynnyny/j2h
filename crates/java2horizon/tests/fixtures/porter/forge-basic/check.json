@@ -1,0 +1,33 @@
+{
+  "mod_id": "forge_basic",
+  "name": "Forge Basic",
+  "version": "2.1.0",
+  "loader": "forge",
+  "license": "MIT",
+  "verdict": "partly",
+  "summary": "1 block, 1 loot table port; not 2 game events it reacts to (BlockEvent, TickEvent).",
+  "ports": [
+    "1 block",
+    "1 loot table",
+    "17 textures",
+    "blocks take the closest vanilla block's shape, hardness and sounds"
+  ],
+  "skipped": [
+    "2 game events it reacts to (BlockEvent, TickEvent)"
+  ],
+  "depends": [],
+  "namespaces": [
+    "forge_basic"
+  ],
+  "code": {
+    "classes": 1,
+    "features": {
+      "events": 2
+    },
+    "events": [
+      "BlockEvent",
+      "TickEvent"
+    ],
+    "examples": {}
+  }
+}

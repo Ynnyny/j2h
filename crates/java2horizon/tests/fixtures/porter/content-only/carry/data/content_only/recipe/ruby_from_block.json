@@ -1,0 +1,10 @@
+{
+  "ingredients": [
+    "content_only:ruby_block"
+  ],
+  "result": {
+    "count": 9,
+    "id": "content_only:ruby"
+  },
+  "type": "minecraft:crafting_shapeless"
+}

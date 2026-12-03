@@ -10,6 +10,10 @@ dep jars ┘                      ├─ intake ── analysis ── features 
                                                  │              └─ ir.json
                                                  ├─ analysis.json
                                                  └─ report.json
+
+ir.json ───────┐
+               ├─ carry ── carry-check.json
+porter output ─┘
 ```
 
 1. **archive** opens a jar under limits and refuses unsafe paths. Nothing is written to
@@ -23,6 +27,10 @@ dep jars ┘                      ├─ intake ── analysis ── features 
 5. **features** turns the facts and the resources into IR features and links them.
 6. The **pipeline** writes the documents, and decides per stage whether it can reuse what
    an earlier run left behind.
+7. **carry** reads a porter output directory (`carry/`, `carry-report.json`, `check.json`)
+   against an IR: where each content feature's files went, which declarations the porter
+   wrote, what it left out and why, and how the IR's hook hints compare with the table
+   `horizon-port-pack events` prints.
 
 ## Modules (`crates/j2h-core`)
 
@@ -38,6 +46,7 @@ dep jars ┘                      ├─ intake ── analysis ── features 
 | `features` | Builds the IR from intake and analysis. |
 | `hooks` | The official Horizon hook catalog, generated from the target's sources: Java events and vanilla methods to hook names. |
 | `loader_events` | Hand-written mappings for the loader events the catalog does not declare: Fabric and Quilt callbacks, and NeoForge events renamed after 1.21.1. |
+| `carry` | The porter's result against the IR: one status per content feature, the declarations nothing explains, and the hook hints against the porter's `events` table. |
 
 ### `stackty`: what the analyzer knows about a value
 
@@ -178,3 +187,4 @@ identically.
 | `tests/fixtures.rs` | Seven real mod jars built from source: metadata, inventory, classes, events, registrations, mixins, IR consistency and JSON round trips. |
 | `tests/hostile.rs` | Hand-built archives that try to break intake. |
 | `tests/cli.rs` | The documents of a run, resume, damaged documents, changed inputs, the cache, and the command line. |
+| `tests/carry.rs` | The porter's real output on the seven fixtures (`tests/fixtures/porter`), checked against the IR, and `check-carry` on the command line. |

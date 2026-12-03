@@ -1,0 +1,32 @@
+{
+  "mod_id": "content_only",
+  "name": "Content Only",
+  "version": "1.0.0",
+  "loader": "fabric",
+  "license": "CC0-1.0",
+  "verdict": "partly",
+  "summary": "10 blocks, 1 item port; not 1 block with no vanilla block to copy (left out), 1 recipe of a type Horizon doesn't have.",
+  "ports": [
+    "10 blocks",
+    "1 item",
+    "3 recipes",
+    "7 loot tables",
+    "2 worldgen files",
+    "17 textures",
+    "blocks take the closest vanilla block's shape, hardness and sounds"
+  ],
+  "skipped": [
+    "1 block with no vanilla block to copy (left out)",
+    "1 recipe of a type Horizon doesn't have"
+  ],
+  "depends": [],
+  "namespaces": [
+    "content_only"
+  ],
+  "code": {
+    "classes": 0,
+    "features": {},
+    "events": [],
+    "examples": {}
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "copied": 64,
+  "namespaces": [],
+  "outside": [],
+  "unreadable": {},
+  "recipes_upgraded": 3,
+  "loot_tables_upgraded": 0,
+  "advancements_upgraded": 0,
+  "predicates_upgraded": 0,
+  "loot_tables_added": 0,
+  "worldgen": 2,
+  "recipes_kept": [
+    "ruby_custom.json"
+  ],
+  "recipes_unregistered": [],
+  "recipes_off": [],
+  "item_definitions_added": 0,
+  "oracle": false,
+  "blocks": {
+    "ruby_block": "minecraft:stone",
+    "ruby_door": "minecraft:oak_door",
+    "ruby_fence": "minecraft:oak_fence",
+    "ruby_lamp": "minecraft:redstone_lamp",
+    "ruby_log": "minecraft:oak_log",
+    "ruby_ore": "minecraft:stone",
+    "ruby_slab": "minecraft:oak_slab",
+    "ruby_stairs": "minecraft:oak_stairs",
+    "ruby_vine": "minecraft:oak_fence",
+    "ruby_wall": "minecraft:cobblestone_wall"
+  },
+  "differences": {},
+  "blocks_unknown": {
+    "ruby_crate": "no template for properties [facing, locked, open, powered, waterlogged]"
+  },
+  "items": 1,
+  "equipment": 0,
+  "items_unknown": {},
+  "convention_tags": 0,
+  "worldgen_types": {
+    "mapped": 0,
+    "block_states": 1,
+    "unsupported": {},
+    "rules_lost": {},
+    "processors_dropped": {},
+    "processors_carried": {},
+    "rule_tests_carried": {},
+    "added_to": {},
+    "modifiers_left": {},
+    "biome_modifiers_translated": {}
+  },
+  "convention_biome_tags": 0,
+  "convention_item_tags": 0
+}

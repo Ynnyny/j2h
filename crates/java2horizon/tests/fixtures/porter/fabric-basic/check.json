@@ -1,0 +1,46 @@
+{
+  "mod_id": "fabric_basic",
+  "name": "Fabric Basic",
+  "version": "1.2.0",
+  "loader": "fabric",
+  "license": "MIT",
+  "verdict": "partly",
+  "summary": "2 blocks, 1 item port; not 1 block with behaviour of its own (use, ticks, collisions), 1 item with behaviour of its own (use, on hit).",
+  "ports": [
+    "2 blocks",
+    "1 item",
+    "1 recipe",
+    "1 loot table",
+    "2 worldgen files",
+    "17 textures",
+    "blocks take the closest vanilla block's shape, hardness and sounds"
+  ],
+  "skipped": [
+    "1 block with behaviour of its own (use, ticks, collisions)",
+    "1 item with behaviour of its own (use, on hit)",
+    "1 game event it reacts to (Event)"
+  ],
+  "depends": [],
+  "namespaces": [
+    "fabric_basic"
+  ],
+  "code": {
+    "classes": 5,
+    "features": {
+      "block-behaviour": 1,
+      "item-behaviour": 1,
+      "events": 1
+    },
+    "events": [
+      "Event"
+    ],
+    "examples": {
+      "RubyItem": [
+        "use"
+      ],
+      "RubyOreBlock": [
+        "use"
+      ]
+    }
+  }
+}

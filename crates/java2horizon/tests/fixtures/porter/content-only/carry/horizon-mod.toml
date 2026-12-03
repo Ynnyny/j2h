@@ -1,0 +1,8 @@
+# Carried over from content-only.jar by horizon-port-pack, for local use only.
+# Licence: CC0-1.0
+id = "content_only"
+name = "Content Only"
+version = "1.0.0"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]

@@ -1,0 +1,5 @@
+1 mods; 0 listen to NeoForge events or use its capabilities.
+0 names: 0 with a hook, 0 with another phase's, 0 noted as not quite one, 0 made data, 0 answered elsewhere in the mod API, 0 answered by the load phases, 0 that need no hook, 0 with none.
+
+| Mods | NeoForge | Hooks | Used by |
+|---:|---|---|---|

@@ -1,0 +1,11 @@
+1 mods; 1 listen to NeoForge events or use its capabilities.
+6 names: 3 with a hook, 1 with another phase's, 0 noted as not quite one, 0 made data, 1 answered elsewhere in the mod API, 0 answered by the load phases, 0 that need no hook, 1 with none.
+
+| Mods | NeoForge | Hooks | Used by |
+|---:|---|---|---|
+| 1 | `BlockEvent.BreakEvent` | `break_block` (as `BreakBlockEvent`) | neoforge_basic |
+| 1 | `Capabilities.ItemHandler.BLOCK` | mod API: `mod_api::ITEMS` (as `Capabilities.Item.BLOCK`) | neoforge_basic |
+| 1 | `PlayerInteractEvent` | other phase: `entity_interact`, `entity_interact_specific`, `left_click_block`, `left_click_empty`, `right_click_block`, `right_click_empty`, `right_click_item`, `use_item` | neoforge_basic |
+| 1 | `RegisterCommandsEvent` | `register_commands` | neoforge_basic |
+| 1 | `RegisterPayloadHandlersEvent` | none | neoforge_basic |
+| 1 | `ServerTickEvent.Post` | `server_tick` | neoforge_basic |

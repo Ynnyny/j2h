@@ -1,0 +1,24 @@
+{
+  "mod_id": "quilt_basic",
+  "name": "Quilt Basic",
+  "version": "0.9.0",
+  "loader": "fabric",
+  "license": "",
+  "verdict": "works",
+  "summary": "Content only: 1 item, 17 textures port.",
+  "ports": [
+    "1 item",
+    "17 textures"
+  ],
+  "skipped": [],
+  "depends": [],
+  "namespaces": [
+    "quilt_basic"
+  ],
+  "code": {
+    "classes": 1,
+    "features": {},
+    "events": [],
+    "examples": {}
+  }
+}

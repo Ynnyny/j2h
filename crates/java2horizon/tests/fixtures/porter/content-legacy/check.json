@@ -1,0 +1,19 @@
+{
+  "mod_id": "content_legacy",
+  "name": "Content Legacy",
+  "version": "1.0.0",
+  "loader": "fabric",
+  "license": "MIT",
+  "verdict": "no",
+  "summary": "Made for Minecraft 1.20 or older: Horizon ports mods made for 1.21 and later.",
+  "ports": [],
+  "skipped": [],
+  "depends": [],
+  "namespaces": [],
+  "code": {
+    "classes": 0,
+    "features": {},
+    "events": [],
+    "examples": {}
+  }
+}

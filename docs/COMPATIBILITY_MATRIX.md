@@ -127,7 +127,7 @@ result. Details and the porter's own output on the fixtures are in
 | --- | --- | --- |
 | 1 | j2h `analyze` | `ir.json`, with hook hints for every event handler and overridden method. |
 | 2 | porter `check <jar> <out>` | `check.json`, `carry/` and `carry-report.json`. |
-| 3 | j2h (Phase 3) | Each content feature against the `carry/` tree and `carry-report.json`; each NeoForge event's hints against the porter's `events` answer. |
+| 3 | `java2horizon check-carry` | Each content feature against the `carry/` tree and `carry-report.json`; each NeoForge event's hints against the porter's `events` answer. |
 
 ## Ids
 

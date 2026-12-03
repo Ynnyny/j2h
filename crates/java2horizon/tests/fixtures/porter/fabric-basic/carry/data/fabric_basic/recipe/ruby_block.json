@@ -1,0 +1,15 @@
+{
+  "key": {
+    "R": "fabric_basic:ruby"
+  },
+  "pattern": [
+    "RRR",
+    "RRR",
+    "RRR"
+  ],
+  "result": {
+    "count": 1,
+    "id": "fabric_basic:ruby_block"
+  },
+  "type": "minecraft:crafting_shaped"
+}

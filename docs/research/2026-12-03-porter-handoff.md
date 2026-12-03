@@ -103,7 +103,7 @@ On the fixtures:
 | --- | --- | --- |
 | 1 | j2h `analyze <jar> --dep … --out <dir>` | `ir.json`: every feature, with `hook_hints` for event handlers and overridden methods. |
 | 2 | porter `check <jar> <out>` | `check.json`, `carry/`, `carry-report.json`: the content it carried and what it left out. |
-| 3 | j2h (Phase 3) | Compare: each content feature of the IR against the `carry/` tree and `carry-report.json`; each NeoForge event's hints against the porter's `events` answer. Report the differences per feature. |
+| 3 | `java2horizon check-carry <ir.json> <porter out> [--events <file>]` | Compare: each content feature of the IR against the `carry/` tree and `carry-report.json`; each NeoForge event's hints against the porter's `events` answer. Report the differences per feature. |
 
 j2h does not run the porter inside `analyze`, and does not copy or upgrade assets and
 data itself. The porter is a separate program; j2h's part is to say what should be there
@@ -189,5 +189,21 @@ out)" from `blocks_unknown` and "1 recipe of a type Horizon doesn't have" from
 four recipe files are in `carry/`: three are upgraded, and the one that is kept is the
 one with no Horizon type.
 
-The comparison itself is not implemented. It reads `carry/` and `carry-report.json`,
-never `check.json`, for ids.
+`java2horizon check-carry <ir.json> <porter output dir> [--events <file>] [--out <file>]`
+does this comparison. It reads `carry/` and `carry-report.json` for ids, and `check.json`
+for the porter's verdict and summary. On the seven fixtures:
+
+| Fixture | Result |
+| --- | --- |
+| `content-only` | 15 carried, 11 declared, 1 implied, 1 kept, 1 left out, none missing |
+| `fabric-basic` | 7 carried, 3 declared |
+| `forge-basic` | 1 carried, 1 declared |
+| `neoforge-basic` | 1 declared, 1 only in code (the block entity) |
+| `quilt-basic` | 1 declared |
+| `content-legacy` | 7 not carried: the porter declined the mod |
+| `fabric-mixin` | no content feature |
+
+With `--events`, the porter's table for `neoforge-basic` agrees with the IR's hints on
+all six names, including `BlockEvent.BreakEvent` under its new name and
+`PlayerInteractEvent`, which has no hook of its own on either side. For the other
+fixtures the porter scans no name, and the IR has no NeoForge handler to compare.

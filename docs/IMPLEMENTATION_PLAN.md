@@ -7,12 +7,13 @@
 | 0 | Research the target and decide what j2h converts for | done, except that no SDK could be fetched |
 | 1 | Safe intake, loader metadata, bytecode analysis | done |
 | 2 | The IR, the JSON report, the command line with resume and cache | done |
-| 3 | Content: hand off to the porter and check the result | not started; one comparison by hand |
+| 3 | Content: hand off to the porter and check the result | done |
 | 4 | Behaviour conversion | not started |
 | 5 | Differential evidence and packaging | not started |
 
-Phases 1 and 2 are in the repository with 105 tests: 57 unit tests in `j2h-core`, 24
-fixture tests over seven real mod jars, 13 hostile-archive tests and 11 pipeline tests.
+Phases 1 to 3 are in the repository with 132 tests: 76 unit tests in `j2h-core`, 24
+fixture tests over seven real mod jars, 13 hostile-archive tests, 11 pipeline tests and
+8 tests of the porter check.
 
 ## Phase 0 — Research and target decision
 
@@ -69,28 +70,32 @@ not.
 - Resume per stage and a cache by input fingerprint, with every document checked against
   its recorded hash before it is reused.
 
-## Phase 3 — Content: hand off to the porter (not started)
+## Phase 3 — Content: hand off to the porter (done)
 
 The porter carries assets and data over and upgrades them. j2h's part is to say what
-should be there and to check that it is:
+should be there and to check that it is. `java2horizon check-carry <ir.json> <porter
+output dir>` does the check. It does not run the porter.
 
-- Run `horizon-port-pack check <jar> <out>` on the mod, and read `carry/` and
-  `carry-report.json`.
-- Check the result against the IR: every content feature is present in `carry/` under its
-  id, or named in `carry-report.json` with the reason it was left out.
-- For content that only exists in code (a block registered with properties but no
-  blockstate file), record what the porter cannot produce.
-- For NeoForge events, compare the IR's hints with the porter's `events` answer.
+- It reads the porter's `carry/` tree and `carry-report.json` for ids. `check.json` is
+  read for the porter's verdict and summary only: its `skipped` lines are counts and
+  reasons, not ids.
+- Every content feature of the IR gets a status: `carried` (its files are in `carry/`),
+  `declared` (the porter wrote a Horizon declaration for it), `implied` (an item whose
+  block was declared), `kept` (carried as it was: the porter has no Horizon form for
+  it), `left_out` (the porter names it and says why), `code_only` (it exists only in
+  the mod's code, so there is no file to carry), `missing` (not there, and nothing said
+  about it) or `refused` (the porter declined the mod).
+- Declarations in `carry/` that no feature explains are listed.
+- With `--events <file>`, the table `horizon-port-pack events` prints is compared with
+  the IR's hook hints for NeoForge events and capabilities: `agree`, `differ`,
+  `porter_only` or `not_scanned`.
+- The exit code is 1 when a feature is missing or an answer differs.
 
 Done when: the content-only fixture goes through the porter and all 29 features are
-found in the result, with the differences reported per feature.
-
-By hand, on 2026-12-03, the content-only fixture's 29 features are all accounted for: 10
-block declarations and 1 item declaration, 4 recipes, 7 loot tables, 3 tag files and 2
-worldgen files are in `carry/`; `ruby_crate` is in `blocks_unknown` and `ruby_custom` is
-the recipe `recipes_kept` names. The table is in
-[the porter hand-off note](research/2026-12-03-porter-handoff.md). The check that does
-this on every mod is not written yet.
+found in the result, with the differences reported per feature. `check-carry` reports 15
+carried, 11 declared, 1 implied, 1 kept (`ruby_custom`) and 1 left out (`ruby_crate`),
+and none missing. The other six fixtures are checked the same way in
+`crates/java2horizon/tests/carry.rs`, against the porter's real output.
 
 ## Phase 4 — Behaviour conversion (not started)
 
@@ -118,14 +123,15 @@ written reason why it could not be tested.
 
 ## Next steps, in order
 
-1. Get an SDK and pin it. It needs the owner: a `HORIZON_SDK_BASE` mirror or folder, or
-   access to the `horizon-rust/horizon` releases.
-2. Phase 3: check the porter's result against the IR.
-3. Read official mods from the public mirror of the mod registry, for real `impl Hooks`
+1. Build a corpus of real mods, one per loader and per size class, and measure what the
+   analyzer reads and what it misses. The fixtures are small and hand-written. Run
+   `check-carry` on each against the porter's result.
+2. Read official mods from the public mirror of the mod registry, for real `impl Hooks`
    code to generate against.
-4. Build a corpus of real mods, one per loader and per size class, and measure what the
-   analyzer reads and what it misses. The fixtures are small and hand-written.
-5. Phase 4, then Phase 5, each against the corpus.
+3. Get an SDK and pin it. It needs the owner: a `HORIZON_SDK_BASE` mirror or folder, or
+   access to the `horizon-rust/horizon` releases. Phase 4 is done when a generated crate
+   compiles against it.
+4. Phase 4, then Phase 5, each against the corpus.
 
 ## Risks
 

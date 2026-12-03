@@ -1,0 +1,8 @@
+# Carried over from forge-basic.jar by horizon-port-pack, for local use only.
+# Licence: MIT
+id = "forge_basic"
+name = "Forge Basic"
+version = "2.1.0"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]

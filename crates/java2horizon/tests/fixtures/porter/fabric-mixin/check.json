@@ -1,0 +1,25 @@
+{
+  "mod_id": "fabric_mixin",
+  "name": "Fabric Mixin Fixture",
+  "version": "0.3.1",
+  "loader": "fabric",
+  "license": "Apache-2.0",
+  "verdict": "no",
+  "summary": "Nothing to port: everything it does is Java code, which Horizon doesn't run.",
+  "ports": [],
+  "skipped": [
+    "1 Mixin (a patch to the game's code)"
+  ],
+  "depends": [],
+  "namespaces": [
+    "fabric_mixin"
+  ],
+  "code": {
+    "classes": 2,
+    "features": {
+      "mixin": 1
+    },
+    "events": [],
+    "examples": {}
+  }
+}

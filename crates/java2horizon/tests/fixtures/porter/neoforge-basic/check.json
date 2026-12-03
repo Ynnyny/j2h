@@ -1,0 +1,35 @@
+{
+  "mod_id": "neoforge_basic",
+  "name": "NeoForge Basic",
+  "version": "1.0.4",
+  "loader": "neoforge",
+  "license": "LGPL-3.0-only",
+  "verdict": "partly",
+  "summary": "1 block, 17 textures port; not 1 block entity (machine, container or animated block), 3 game events it reacts to (BlockEvent, PlayerInteractEvent, ServerTickEvent).",
+  "ports": [
+    "1 block",
+    "17 textures",
+    "blocks take the closest vanilla block's shape, hardness and sounds"
+  ],
+  "skipped": [
+    "1 block entity (machine, container or animated block)",
+    "3 game events it reacts to (BlockEvent, PlayerInteractEvent, ServerTickEvent)"
+  ],
+  "depends": [],
+  "namespaces": [
+    "neoforge_basic"
+  ],
+  "code": {
+    "classes": 3,
+    "features": {
+      "block-entity": 1,
+      "events": 3
+    },
+    "events": [
+      "BlockEvent",
+      "PlayerInteractEvent",
+      "ServerTickEvent"
+    ],
+    "examples": {}
+  }
+}

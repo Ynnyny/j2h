@@ -1,0 +1,8 @@
+# Carried over from quilt-basic.jar by horizon-port-pack, for local use only.
+# Licence: not stated
+id = "quilt_basic"
+name = "Quilt Basic"
+version = "0.9.0"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]

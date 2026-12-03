@@ -8,9 +8,11 @@ representation, `JavaHorizonIR`. Later stages turn that IR into a Horizon mod.
 Nothing is executed, nothing is extracted to disk, and no Java runtime is needed: the
 analyzer reads class files and resources directly, under size and path limits.
 
-**Status: the analysis half is done.** The analyzer, the IR and the command line are
-implemented and tested (phases 1 and 2 of the [plan](docs/IMPLEMENTATION_PLAN.md)). There
-is no conversion yet: `analyze` describes a mod, it does not port one.
+**Status: the analysis half is done, and the porter check.** The analyzer, the IR and
+the command line are implemented and tested (phases 1 and 2 of the
+[plan](docs/IMPLEMENTATION_PLAN.md)), and `check-carry` checks what Horizon's porter
+carried against the IR (phase 3). There is no conversion yet: `analyze` describes a mod,
+it does not port one.
 
 j2h converts for the official Horizon mod API, and hands assets and data to Horizon's own
 porter. See [the state of the target platform](docs/research/2026-12-03-target-landscape.md)
@@ -42,7 +44,19 @@ java2horizon analyze path/to/mod.jar --dep path/to/fabric-api.jar --out out/mod
 # Keep runs by input fingerprint, and reuse the stages of an earlier run.
 java2horizon analyze path/to/mod.jar --dep path/to/fabric-api.jar \
     --out out/mod --cache .j2h-cache --resume
+
+# Check what Horizon's porter carried against the IR.
+horizon-port-pack check path/to/mod.jar out/porter
+horizon-port-pack events path/to/mod.jar > out/porter-events.txt
+java2horizon check-carry out/mod/ir.json out/porter \
+    --events out/porter-events.txt --out out/mod/carry-check.json
 ```
+
+`check-carry` reads the porter's `carry/` tree and `carry-report.json` and says, for every
+content feature of the IR, whether the porter carried it, declared it, left it out with a
+reason, or missed it. With `--events` it also compares the IR's hook hints for NeoForge
+events with the porter's own answers. It exits 1 when a feature is missing or an answer
+differs.
 
 Dependency jars are the loader APIs the mod compiles against. They are read only to
 resolve what the mod's own bytecode leaves out, such as the type argument of an
@@ -54,6 +68,7 @@ resolve what the mod's own bytecode leaves out, such as the type argument of an
 | `ir.json` | The `JavaHorizonIR`: one feature per thing the mod adds or does, with its inputs, outputs, state changes, dependencies, proposed conversion route and required capabilities. |
 | `analysis.json` | Every fact the bytecode analyzer derived, per class and per method. |
 | `run.json` | The input fingerprint and the hash of each document, so a later run can reuse what is still valid. |
+| `carry-check.json` | What `check-carry --out` writes: the porter's verdict, every content feature's status, and the comparison of hook hints with the porter's `events` table. |
 
 ## What it finds
 
@@ -87,9 +102,9 @@ hint and is reported as such.
 
 | Path | What it is |
 | --- | --- |
-| `crates/j2h-core` | The library: archive, metadata, class file, stack interpreter, analysis, intake, IR, IR builder. |
+| `crates/j2h-core` | The library: archive, metadata, class file, stack interpreter, analysis, intake, IR, IR builder, the check of the porter's result. |
 | `crates/java2horizon` | The command line: pipeline with resume and cache, JSON report, text rendering. |
-| `crates/java2horizon/tests` | Fixture tests over real jars, hostile-archive tests, pipeline tests. |
+| `crates/java2horizon/tests` | Fixture tests over real jars, hostile-archive tests, pipeline tests, and the porter's own output on the fixtures. |
 | `fixtures` | Java sources of the fixture mods and of the compile-only API stubs they are built against. |
 | `docs` | [Architecture](docs/ARCHITECTURE.md), [feature matrix](docs/FEATURE_MATRIX.md), [compatibility matrix](docs/COMPATIBILITY_MATRIX.md), [implementation plan](docs/IMPLEMENTATION_PLAN.md), [research notes](docs/research). |
 

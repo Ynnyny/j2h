@@ -1,0 +1,8 @@
+# Carried over from neoforge-basic.jar by horizon-port-pack, for local use only.
+# Licence: LGPL-3.0-only
+id = "neoforge_basic"
+name = "NeoForge Basic"
+version = "1.0.4"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]

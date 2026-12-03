@@ -1,0 +1,8 @@
+# Carried over from fabric-mixin.jar by horizon-port-pack, for local use only.
+# Licence: Apache-2.0
+id = "fabric_mixin"
+name = "Fabric Mixin Fixture"
+version = "0.3.1"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]

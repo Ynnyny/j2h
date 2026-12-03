@@ -1,10 +1,11 @@
-//! What `java2horizon inspect` prints, and the long form the `dump` example
-//! uses while rules are being written.
+//! What `java2horizon inspect` prints, the long form the `dump` example
+//! uses while rules are being written, and what `check-carry` prints.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use j2h_core::analysis::{Analysis, RegistrationKind};
+use j2h_core::carry::{CarryCheck, CarryStatus, EventsCheck, FeatureCarry};
 use j2h_core::intake::LoadedMod;
 use j2h_core::ir::JavaHorizonIr;
 
@@ -340,6 +341,128 @@ pub fn debug(a: &Analyzed, calls: bool) -> String {
     let _ = writeln!(out, "uncertainties:");
     for u in &analysis.uncertainties {
         let _ = writeln!(out, "  [{}] {}: {}", u.kind, u.subject, u.message);
+    }
+    out
+}
+
+/// The statuses in the order they are printed, with what they are called.
+const CARRY_STATUSES: [(CarryStatus, &str); 8] = [
+    (CarryStatus::Carried, "carried"),
+    (CarryStatus::Declared, "declared"),
+    (CarryStatus::Implied, "implied"),
+    (CarryStatus::Kept, "kept as it was"),
+    (CarryStatus::LeftOut, "left out"),
+    (CarryStatus::CodeOnly, "only in code"),
+    (CarryStatus::Missing, "missing"),
+    (CarryStatus::Refused, "not carried"),
+];
+
+fn with_reason(out: &mut String, title: &str, features: &[&FeatureCarry]) {
+    if features.is_empty() {
+        return;
+    }
+    let _ = writeln!(out, "  {title}:");
+    for feature in features {
+        let _ = writeln!(
+            out,
+            "    {}: {}",
+            feature.id,
+            feature.reason.as_deref().unwrap_or("no reason given")
+        );
+    }
+}
+
+/// What `java2horizon check-carry` prints for the porter's result.
+pub fn carry(check: &CarryCheck) -> String {
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "{}: {} content features against the porter's result",
+        check.mod_id, check.totals.features
+    );
+    if let Some(porter) = &check.porter {
+        let _ = writeln!(
+            out,
+            "  porter: {}{}",
+            porter.verdict,
+            if porter.summary.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", porter.summary)
+            }
+        );
+    }
+    let counts: Vec<String> = CARRY_STATUSES
+        .iter()
+        .map(|(status, label)| {
+            let count = check.totals.by_status.get(status.as_str()).copied().unwrap_or(0);
+            format!("{label} {count}")
+        })
+        .collect();
+    let _ = writeln!(out, "  {}", counts.join(", "));
+    for (status, label) in CARRY_STATUSES {
+        if !matches!(
+            status,
+            CarryStatus::Kept
+                | CarryStatus::LeftOut
+                | CarryStatus::CodeOnly
+                | CarryStatus::Missing
+                | CarryStatus::Refused
+        ) {
+            continue;
+        }
+        let features: Vec<&FeatureCarry> = check
+            .features
+            .iter()
+            .filter(|f| f.status == status)
+            .collect();
+        with_reason(&mut out, label, &features);
+    }
+    if !check.unexpected.is_empty() {
+        let _ = writeln!(out, "  declarations no feature explains:");
+        for path in &check.unexpected {
+            let _ = writeln!(out, "    {path}");
+        }
+    }
+    out
+}
+
+/// What `java2horizon check-carry --events` prints.
+pub fn events(check: &EventsCheck) -> String {
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "hook hints against the porter's events table: {} names, {} agree, {} differ, {} only the porter knows, {} not scanned",
+        check.names.len(),
+        check.agree,
+        check.differ,
+        check.porter_only,
+        check.not_scanned
+    );
+    for name in &check.names {
+        let porter = match &name.porter {
+            Some(answer) => {
+                let under = name
+                    .under
+                    .as_ref()
+                    .map(|u| format!(" (as {u})"))
+                    .unwrap_or_default();
+                format!("{}{under}", answer.describe())
+            }
+            None => "no row".to_owned(),
+        };
+        let _ = writeln!(
+            out,
+            "  {:<11} {}: j2h {}; porter {}",
+            name.verdict.as_str(),
+            name.name,
+            if name.ir_hooks.is_empty() {
+                "no hook".to_owned()
+            } else {
+                name.ir_hooks.join(", ")
+            },
+            porter
+        );
     }
     out
 }

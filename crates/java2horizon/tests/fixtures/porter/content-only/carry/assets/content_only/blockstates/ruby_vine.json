@@ -1,0 +1,1 @@
+{"multipart": [{"when": {"north": "true"}, "apply": {"model": "content_only:block/ruby_vine"}}, {"when": {"south": "true"}, "apply": {"model": "content_only:block/ruby_vine", "y": 180}}]}

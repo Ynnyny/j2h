@@ -1,0 +1,17 @@
+{
+  "config": {
+    "size": 8,
+    "targets": [
+      {
+        "state": {
+          "id": "content_only:ruby_ore"
+        },
+        "target": {
+          "block": "minecraft:stone",
+          "predicate_type": "minecraft:block_match"
+        }
+      }
+    ]
+  },
+  "type": "minecraft:ore"
+}
