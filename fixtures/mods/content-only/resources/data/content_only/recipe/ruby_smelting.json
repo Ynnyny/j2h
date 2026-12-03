@@ -1,0 +1,1 @@
+{"type": "minecraft:smelting", "ingredient": {"item": "content_only:ruby_ore"}, "result": {"id": "content_only:ruby", "count": 1}, "experience": 0.7, "cookingtime": 200}

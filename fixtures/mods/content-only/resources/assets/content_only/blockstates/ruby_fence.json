@@ -1,0 +1,1 @@
+{"multipart": [{"apply": {"model": "content_only:block/ruby_fence_post"}}, {"when": {"north": "true"}, "apply": {"model": "content_only:block/ruby_fence_side"}}]}

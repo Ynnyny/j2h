@@ -1,0 +1,20 @@
+[package]
+name = "java2horizon"
+description = "Universal Minecraft Java mod to Horizon (.hmod) transpiler: command line front end"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "java2horizon"
+path = "src/main.rs"
+
+[dependencies]
+j2h-core = { path = "../j2h-core" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+zip.workspace = true

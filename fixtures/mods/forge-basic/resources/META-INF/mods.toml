@@ -1,0 +1,33 @@
+modLoader = "javafml"
+loaderVersion = "[52,)"
+license = "MIT"
+issueTrackerURL = "https://example.invalid/forge-basic/issues"
+
+[[mods]]
+modId = "forge_basic"
+version = "${file.jarVersion}"
+displayName = "Forge Basic"
+description = "A small Forge mod used as a j2h analysis fixture"
+authors = "Alice"
+displayURL = "https://example.invalid/forge-basic"
+logoFile = "logo.png"
+
+[[dependencies.forge_basic]]
+modId = "forge"
+mandatory = true
+versionRange = "[52,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.forge_basic]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.21.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.forge_basic]]
+modId = "jei"
+type = "optional"
+versionRange = "*"
+side = "CLIENT"

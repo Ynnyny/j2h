@@ -1,0 +1,5 @@
+# Rust build output
+/target
+# Fixture build products: the jars the tests read are committed under
+# crates/java2horizon/tests/fixtures, this is the scratch directory.
+/fixtures/build

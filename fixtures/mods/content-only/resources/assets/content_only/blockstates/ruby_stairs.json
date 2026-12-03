@@ -1,0 +1,1 @@
+{"variants": {"facing=north,half=bottom,shape=straight,waterlogged=false": {"model": "content_only:block/ruby_stairs"}, "facing=south,half=bottom,shape=straight,waterlogged=false": {"model": "content_only:block/ruby_stairs", "y": 180}}}

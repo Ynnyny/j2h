@@ -1,0 +1,32 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "LGPL-3.0-only"
+issueTrackerURL = "https://example.invalid/neoforge-basic/issues"
+
+[[mods]]
+modId = "neoforge_basic"
+version = "1.0.4"
+displayName = "NeoForge Basic"
+description = "A small NeoForge mod used as a j2h analysis fixture"
+authors = "Alice, Bob"
+displayURL = "https://example.invalid/neoforge-basic"
+
+[[dependencies.neoforge_basic]]
+modId = "neoforge"
+type = "required"
+versionRange = "[26.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.neoforge_basic]]
+modId = "minecraft"
+type = "required"
+versionRange = "[26.1,26.2)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.neoforge_basic]]
+modId = "curios"
+type = "optional"
+versionRange = "*"
+side = "BOTH"

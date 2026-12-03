@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "content_only",
+  "version": "1.0.0",
+  "name": "Content Only",
+  "description": "A data and asset only mod used as a j2h fixture",
+  "authors": ["Dana"],
+  "license": "CC0-1.0",
+  "environment": "*",
+  "depends": {"minecraft": "26.3", "java": ">=21"}
+}

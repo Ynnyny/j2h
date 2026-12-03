@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.example.fabric_mixin.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["BlockMixin"],
+  "client": [],
+  "server": [],
+  "injectors": {"defaultRequire": 1},
+  "refmap": "fabric_mixin-refmap.json"
+}

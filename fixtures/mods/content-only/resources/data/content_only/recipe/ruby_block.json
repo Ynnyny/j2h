@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": ["RRR", "RRR", "RRR"], "key": {"R": {"item": "content_only:ruby"}}, "result": {"id": "content_only:ruby_block", "count": 1}}
