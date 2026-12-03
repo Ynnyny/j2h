@@ -53,7 +53,7 @@ porter's result against the IR reads the latter two.
 
 | Fixture | Verdict | What it says |
 | --- | --- | --- |
-| `content-only` | Partly | 10 blocks, 1 item, 3 recipes, 7 loot tables, 2 worldgen files, 17 textures port. Not: 1 block with no vanilla block to copy (`ruby_crate`, left out), 1 recipe of a type Horizon doesn't have. |
+| `content-only` | Partly | 10 blocks, 1 item, 3 recipes, 7 loot tables, 2 worldgen files, 17 textures port. Not: 1 block with no vanilla block to copy (`ruby_crate`, left out), 1 recipe of a type Horizon doesn't have (`ruby_custom`). |
 | `content-legacy` | Doesn't run | Made for Minecraft 1.20 or older; the porter ports mods made for 1.21 and later. |
 | `fabric-basic` | Partly | 2 blocks, 1 item, 1 recipe, 1 loot table, 2 worldgen files, 17 textures port. Not: 1 block with behaviour of its own, 1 item with behaviour of its own, 1 game event it reacts to. |
 | `fabric-mixin` | Doesn't run | Everything it does is Java code. 1 Mixin skipped. |
@@ -125,23 +125,69 @@ because j2h's rename table is the porter's.
 
 ## The SDK
 
-No SDK could be fetched from this sandbox.
+The SDK is the crate a converted mod is compiled against, and the tool that fetches it.
+The public documentation (`playhorizon.dev/docs/make-a-mod`, `/docs/mod-code`) and the
+mirror's `crates/cargo-horizon-mod` agree on the route.
 
-- An SDK is the release `sdk-<build id>` of `horizon-rust/horizon`, at
-  `https://github.com/horizon-rust/horizon/releases/download/sdk-<build id>/<file>`. That
-  repository answers 404 here, for the release page and for a direct download of
-  `sdk.json` at the mirror's commit.
+- **The tool.** `cargo install --locked --git https://github.com/horizon-rust/horizon
+  cargo-horizon-mod`. Its subcommands include `new`, `check`, `build`, `hooks <text>`,
+  `fits` and `update`. The mirror has the same crate at `crates/cargo-horizon-mod`.
+- **Where the SDK comes from.** The release `sdk-<full commit sha>` of
+  `horizon-rust/horizon`, at
+  `https://github.com/horizon-rust/horizon/releases/download/sdk-<build id>/<file>`.
+  `cargo horizon-mod new … --template native` pins the current Nightly's build (or
+  `--horizon <build>`) and fetches that build's SDK into `.horizon/sdk/`. After a fresh
+  clone `cargo horizon-mod check` fetches it again. `.horizon/` is never committed or
+  packed.
+- **What is in it.** `sdk.json` (the index: the build, the game version, the Rust
+  version, the content API version, the surface's hash and its change against the
+  previous SDK, and every asset with its hash, size, kind and codec), `surface.json` (the
+  build's API surface), `api-source.tar.xz` (the generated `horizon-mod-api` sources,
+  unpacked to `.horizon/sdk/api/crates/horizon-mod-api`), the build data, compiled host
+  slices, `SHA256SUMS` and its signature.
+- **What is checked on download.** `SHA256SUMS` carries Horizon's signature for the tag
+  `sdk-<build id>`; `sdk.json` is the file those sums list and names that build; every
+  other file has the size and hash `sdk.json` gives. A mirror is checked the same way.
+- **A mirror.** `HORIZON_SDK_BASE` replaces the releases' base: `<base>/sdk-<build id>/<file>`,
+  as a URL or a local folder. A URL base other than the official one cannot list
+  releases, so the pin has to be the full sha.
+- **What the tool gives j2h once an SDK is pinned.** `cargo horizon-mod hooks <text>`
+  searches the pinned build's hooks offline, by name, by description and by their
+  NeoForge, Fabric and Paper names; `surface.json` is the contract to check a hint
+  against; the unpacked `horizon-mod-api` is what a generated crate is compiled against.
+
+What this sandbox could reach (2026-12-03):
+
+- `github.com/horizon-rust/horizon` answers 404 for the repository, for its release feed
+  and for the releases API. Neither the tool's git source nor any `sdk-*` release can be
+  fetched from it. `playhorizon.dev/docs/api` loads but says the same: the page "couldn't
+  be loaded from GitHub".
 - The mirror has releases (`v2026.10.12` to `v2026.10.14`, launcher tags) and no `sdk-*`
-  tag. Its tree has no `sdk.json` or `surface.json`.
-- `HORIZON_SDK_BASE` replaces the releases' base for the SDK fetches: a URL of a mirror
-  with the same layout (`<base>/sdk-<build id>/<file>`), or a folder holding
-  `sdk-<build id>/` and `nightly/` folders.
+  tag. Its tree has the tool's source, the `sdk publish` workflow and the SDK's format
+  (`crates/horizon-mod-package/src/sdk.rs`), but no `sdk.json` and no `surface.json`.
 
-What is needed from the owner: a base URL or a token with access to the releases.
+So no signed SDK has been fetched, and nothing has been compiled against one. What is
+needed: a `HORIZON_SDK_BASE` (a mirror URL or a folder), or access to the official
+repository's releases.
 
-## Open for Phase 3
+## Phase 3: what the first comparison showed
 
-- `check.json`'s `skipped` lines are counts and names, not ids. The per-id detail is in
-  `carry-report.json`; how each field is produced is to be read from `carry.rs`.
-- For `content-only`, which recipe is "of a type Horizon doesn't have" when all four
-  recipe files are in `carry/`.
+`check` on `content-only` read against the IR's 29 content features (by hand,
+2026-12-03):
+
+| IR | In `carry/` | Not ported |
+| --- | --- | --- |
+| 11 blocks | 10 declarations under `data/content_only/horizon/block/` | `ruby_crate`: `blocks_unknown` gives "no template for properties [facing, locked, open, powered, waterlogged]" |
+| 2 items | 1 declaration (`ruby`) under `data/content_only/horizon/item/` | `ruby_block` needs none: a block gets a block item of its own id |
+| 4 recipes | 4 files under `data/content_only/recipe/` | `ruby_custom` is kept as it is: its type `content_only:infusion` is one Horizon doesn't have |
+| 7 loot tables, 3 tags, 2 worldgen | all present | none |
+
+`check.json`'s `skipped` lines are counts and reasons, not ids. The ids come from
+`carry-report.json`: `check.rs` writes "1 block with no vanilla block to copy (left
+out)" from `blocks_unknown` and "1 recipe of a type Horizon doesn't have" from
+`recipes_kept`. So the recipe the earlier note could not name is `ruby_custom.json`. All
+four recipe files are in `carry/`: three are upgraded, and the one that is kept is the
+one with no Horizon type.
+
+The comparison itself is not implemented. It reads `carry/` and `carry-report.json`,
+never `check.json`, for ids.

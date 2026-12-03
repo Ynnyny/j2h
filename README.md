@@ -15,8 +15,9 @@ is no conversion yet: `analyze` describes a mod, it does not port one.
 j2h converts for the official Horizon mod API, and hands assets and data to Horizon's own
 porter. See [the state of the target platform](docs/research/2026-12-03-target-landscape.md)
 for why, and [the porter hand-off](docs/research/2026-12-03-porter-handoff.md) for what
-the porter does and what j2h checks. No SDK could be fetched, so nothing has been built
-against a pinned SDK yet.
+the porter does and what j2h checks. No SDK could be fetched in the sandbox this was
+built in, so nothing has been built against a pinned SDK yet; the route to one is in the
+porter hand-off note.
 
 ## Build and test
 

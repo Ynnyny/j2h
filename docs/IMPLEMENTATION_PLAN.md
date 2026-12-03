@@ -7,7 +7,7 @@
 | 0 | Research the target and decide what j2h converts for | done, except that no SDK could be fetched |
 | 1 | Safe intake, loader metadata, bytecode analysis | done |
 | 2 | The IR, the JSON report, the command line with resume and cache | done |
-| 3 | Content: hand off to the porter and check the result | not started |
+| 3 | Content: hand off to the porter and check the result | not started; one comparison by hand |
 | 4 | Behaviour conversion | not started |
 | 5 | Differential evidence and packaging | not started |
 
@@ -41,8 +41,11 @@ fixture tests over seven real mod jars, 13 hostile-archive tests and 11 pipeline
 
 - **An SDK.** A post-merge SDK exists (the Nightly of 2026-11-20 is pinned by a public
   mod), but it is published on a repository that answers 404 here, and the mirror has
-  none. It needs a base URL or a token from the owner. Nothing has been built against
-  one.
+  none. The route is known: the tool `cargo-horizon-mod` is installed from
+  `horizon-rust/horizon`, and `cargo horizon-mod new` or `check` fetches the pinned
+  build's SDK into `.horizon/sdk/`. What is needed is a `HORIZON_SDK_BASE` (a mirror URL
+  or a folder) or access to the official releases. Nothing has been built against one.
+  See [the porter hand-off note](research/2026-12-03-porter-handoff.md).
 
 Done when: an SDK is pinned, and every Java event and game method j2h recognizes is
 mapped to an official hook or listed as having none. The mapping is done; the SDK is
@@ -82,6 +85,13 @@ should be there and to check that it is:
 Done when: the content-only fixture goes through the porter and all 29 features are
 found in the result, with the differences reported per feature.
 
+By hand, on 2026-12-03, the content-only fixture's 29 features are all accounted for: 10
+block declarations and 1 item declaration, 4 recipes, 7 loot tables, 3 tag files and 2
+worldgen files are in `carry/`; `ruby_crate` is in `blocks_unknown` and `ruby_custom` is
+the recipe `recipes_kept` names. The table is in
+[the porter hand-off note](research/2026-12-03-porter-handoff.md). The check that does
+this on every mod is not written yet.
+
 ## Phase 4 — Behaviour conversion (not started)
 
 Turn `hooks` features into code.
@@ -108,7 +118,8 @@ written reason why it could not be tested.
 
 ## Next steps, in order
 
-1. Get an SDK and pin it. It needs the owner: a base URL or a token.
+1. Get an SDK and pin it. It needs the owner: a `HORIZON_SDK_BASE` mirror or folder, or
+   access to the `horizon-rust/horizon` releases.
 2. Phase 3: check the porter's result against the IR.
 3. Read official mods from the public mirror of the mod registry, for real `impl Hooks`
    code to generate against.

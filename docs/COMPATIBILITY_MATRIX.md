@@ -27,6 +27,7 @@ from a public mod built against the official API.
 | Package | `.hmod`, a flat zip, validated by `cargo horizon-mod check` |
 | Block and item definitions | `data/<id>/horizon/block` and `data/<id>/horizon/item`, a vanilla `template` plus overrides |
 | Code mods | A Rust crate with one `impl Hooks` marked `#[mod_api::horizon_mod]`, using `ServerHost` and `ClientHost` |
+| Mod tool | `cargo install --locked --git https://github.com/horizon-rust/horizon cargo-horizon-mod` |
 | Finding hooks | `cargo horizon-mod hooks`, against the pinned SDK |
 | Java code and Mixins | Do not run. Only data and assets carry over. |
 | Mod id | `[a-z0-9_]{1,64}` |
@@ -41,7 +42,7 @@ Details and the list of hook names are in
 | Fact | Value |
 | --- | --- |
 | Crate | `horizon-mod-api`, library name `mod_api` |
-| SDK | fetched into `.horizon/sdk/` by `cargo horizon-mod`; a release `sdk-<commit>` per Nightly; any other source is refused |
+| SDK | fetched into `.horizon/sdk/` by `cargo horizon-mod`; a release `sdk-<commit>` per Nightly; any other source is refused. Not reachable from the build sandbox: the repository answers 404 and the mirror publishes none |
 | Manifest | `horizon-mod.toml`: `id`, `name`, `version`, `description`, `authors`, `api = "0.2"`, `side`, `capabilities`, and `[native]` with `game`, `horizon` (commit) and `mixins` (revision) |
 | Hooks | one `impl Hooks` with methods such as `blocks`, `items`, `register_commands`, `server_tick`, `player_logged_in` |
 | Events | passed as `&mut` |

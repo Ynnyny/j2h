@@ -54,8 +54,13 @@ yet and has to declare `["registries"]`.
 - An SDK is published as a release `sdk-<commit>`, one per Nightly. A mod can only pin a
   build that has one; `cargo horizon-mod update` moves the pin. The mod read here is
   pinned to the Nightly of 2026-11-20, so a post-merge SDK exists.
+- The tool is installed with `cargo install --locked --git
+  https://github.com/horizon-rust/horizon cargo-horizon-mod`. `cargo horizon-mod new`
+  fetches the pinned build's SDK; `cargo horizon-mod check` fetches it again after a
+  fresh clone; `cargo horizon-mod hooks <text>` searches the pinned build's hooks offline.
 - No SDK could be fetched from this sandbox, and `horizon-mod-api` was built from the
-  mirror instead. See [the porter hand-off note](2026-12-03-porter-handoff.md).
+  mirror instead. The route, the files and what is reachable here are in
+  [the porter hand-off note](2026-12-03-porter-handoff.md).
 - The crate has a `testing` feature with an in-process fake server host.
 
 ## Hooks seen (verified names, partial list)
@@ -155,4 +160,6 @@ What the catalog does not declare:
   moved since.
 - The layout of a `.hmod` beyond "a flat zip".
 - An SDK. The official repository answers 404 for its releases and the mirror publishes
-  none, so nothing has been compiled against a pinned SDK.
+  none, so nothing has been compiled against a pinned SDK. The route to one is known
+  (see the hand-off note); a `HORIZON_SDK_BASE` mirror or access to the releases is
+  needed.
